@@ -1,9 +1,9 @@
 import { Code2, ExternalLink, HeartHandshake, Rocket, Server, ShieldCheck } from 'lucide-react';
+import { DEFAULT_BRAND_LINKS, type BrandLinksConfig } from '../lib/brandLinks';
 
-const GITHUB_URL = 'https://github.com/YOUR_ORG/humios';
-const ISSUES_URL = 'https://github.com/YOUR_ORG/humios/issues/new/choose';
-const BOUNTY_URL = 'https://polar.sh/YOUR_ORG';
-const CONTACT_MAIL = 'mailto:team@yourcompany.com?subject=humiOS%20Company%20Implementation';
+interface OpenSourceSupportViewProps {
+  brandLinks?: BrandLinksConfig;
+}
 
 const SELF_HOST_RESOURCES = [
   {
@@ -28,7 +28,12 @@ const SELF_HOST_RESOURCES = [
   },
 ];
 
-export function OpenSourceSupportView() {
+export function OpenSourceSupportView({ brandLinks = DEFAULT_BRAND_LINKS }: OpenSourceSupportViewProps) {
+  const GITHUB_URL = brandLinks.githubUrl;
+  const ISSUES_URL = brandLinks.issuesUrl;
+  const BOUNTY_URL = brandLinks.bountyUrl;
+  const CONTACT_MAIL = `mailto:${brandLinks.contactEmail}?subject=humiOS%20Company%20Implementation`;
+
   return (
     <div className="space-y-8">
       <div className="border-b border-[#E2DFD7] pb-5">
@@ -141,7 +146,7 @@ export function OpenSourceSupportView() {
       <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-5 flex items-start gap-3">
         <ShieldCheck className="w-4 h-4 text-[#0E6245] shrink-0 mt-0.5" />
         <p className="text-xs text-[#434B56] leading-relaxed">
-          Swap placeholder links (<code className="font-mono text-[#0C0E12]">YOUR_ORG/humios</code>, <code className="font-mono text-[#0C0E12]">polar.sh/YOUR_ORG</code>, and <code className="font-mono text-[#0C0E12]">team@yourcompany.com</code>) inside <code className="font-mono text-[#0C0E12]">docs/index.html</code> and <code className="font-mono text-[#0C0E12]">src/components/OpenSourceSupportView.tsx</code> before publishing.
+          Edit your GitHub repository, bounty URL, and support email anytime inside <strong className="text-[#0C0E12]">Setup &amp; dev guide → Brand &amp; open-source links</strong>.
         </p>
       </div>
     </div>

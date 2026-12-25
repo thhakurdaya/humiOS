@@ -1,4 +1,4 @@
-import { Calendar, CheckCircle2, Columns3, Database, Download, ExternalLink, FileText, FileUp, Globe, RefreshCw, Search, ShieldCheck, Upload } from 'lucide-react';
+import { Calendar, CheckCircle2, Columns3, Database, Download, ExternalLink, FileText, FileUp, Globe, LayoutGrid, List, RefreshCw, Search, ShieldCheck, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { downloadCsv, parseCsv } from '../lib/csv';
 import type {
@@ -65,6 +65,11 @@ export function CandidatesView({
   const [selectedCandidateId, setSelectedCandidateId] = useState<string>(candidates[0]?.id ?? '');
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showCompare, setShowCompare] = useState(false);
+  const [viewMode, setViewMode] = useState<'list' | 'board'>('list');
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOverStage, setDragOverStage] = useState<HumanDecision | null>(null);
+  const [recentlyMovedId, setRecentlyMovedId] = useState<string | null>(null);
+  const [bulkWorking, setBulkWorking] = useState(false);
   const [showOfferModal, setShowOfferModal] = useState(false);
   const [decisionNote, setDecisionNote] = useState('');
   const [selectedSlot, setSelectedSlot] = useState(INTERVIEW_SLOTS[0]);
@@ -95,11 +100,39 @@ export function CandidatesView({
   const comparedCandidates = candidates.filter((c) => compareIds.includes(c.id));
 
   function toggleCompare(id: string) {
-    setCompareIds((prev) => {
-      if (prev.includes(id)) return prev.filter((x) => x !== id);
-      if (prev.length >= 3) return [...prev.slice(1), id];
-      return [...prev, id];
-    });
+    setCompareIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  async function handleBulkShortlist() {
+    if (comparedCandidates.length === 0) return;
+    setBulkWorking(true);
+    try {
+      for (const c of comparedCandidates) {
+        await onUpdateCandidate(c.id, {
+          humanDecision: 'shortlisted',
+          humanDecisionNote: c.humanDecisionNote || 'Shortlisted via recruiter bulk action.',
+        });
+      }
+      await onLogFeedback('human_decision', `Bulk shortlisted ${comparedCandidates.length} candidate(s).`);
+      setStatusMessage(`Shortlisted ${comparedCandidates.length} selected candidate(s).`);
+      setCompareIds([]);
+      setShowCompare(false);
+    } finally {
+      setBulkWorking(false);
+    }
+  }
+
+  async function handleBulkSendAssessments() {
+    if (comparedCandidates.length === 0) return;
+    setBulkWorking(true);
+    try {
+      for (const c of comparedCandidates) {
+        await onSendAssessmentLink(c);
+      }
+      setStatusMessage(`Sent tech assessment links to ${comparedCandidates.length} candidate(s).`);
+    } finally {
+      setBulkWorking(false);
+    }
   }
 
   function handleExportCsv() {
@@ -460,10 +493,182 @@ export function CandidatesView({
             }`}
           >
             <Columns3 className="w-3.5 h-3.5" />
-            Compare ({compareIds.length}/3)
+            Compare ({Math.min(3, compareIds.length)}/3)
           </button>
+          <div className="inline-flex items-center p-0.5 bg-[#EAE8E1] rounded-md">
+            <button
+              type="button"
+              aria-label="List view"
+              onClick={() => setViewMode('list')}
+              className={`p-1.5 rounded-sm cursor-pointer ${
+                viewMode === 'list' ? 'bg-white text-[#0C0E12] shadow-xs' : 'text-[#68707C]'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Stage board view"
+              onClick={() => setViewMode('board')}
+              className={`p-1.5 rounded-sm cursor-pointer ${
+                viewMode === 'board' ? 'bg-white text-[#0C0E12] shadow-xs' : 'text-[#68707C]'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
+
+      {compareIds.length > 0 ? (
+        <div className="px-4 py-2.5 bg-[#EFECE5] border border-[#0C0E12]/20 rounded-lg flex flex-wrap items-center justify-between gap-3 text-xs">
+          <span className="font-medium text-[#0C0E12]">
+            {compareIds.length} candidate{compareIds.length === 1 ? '' : 's'} selected
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={bulkWorking}
+              onClick={() => void handleBulkShortlist()}
+              className="px-3 py-1.5 font-medium text-white bg-[#0E6245] rounded-md hover:bg-[#094A33] cursor-pointer disabled:opacity-60"
+            >
+              Bulk shortlist
+            </button>
+            <button
+              type="button"
+              disabled={bulkWorking}
+              onClick={() => void handleBulkSendAssessments()}
+              className="px-3 py-1.5 font-medium text-[#0C0E12] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#F4F3EF] cursor-pointer disabled:opacity-60"
+            >
+              Bulk send assessments
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCompareIds([]);
+                setShowCompare(false);
+              }}
+              className="px-2 py-1 text-[#68707C] hover:text-[#0C0E12] cursor-pointer"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {viewMode === 'board' ? (
+        <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-5 gap-4">
+          {([
+            ['pending_review', 'Pending review'],
+            ['shortlisted', 'Shortlisted'],
+            ['interview_scheduled', 'Interview'],
+            ['offer_extended', 'Offer extended'],
+            ['on_hold', 'On hold'],
+          ] as Array<[HumanDecision, string]>).map(([stageId, stageLabel]) => {
+            const items = filteredCandidates.filter((c) => c.humanDecision === stageId);
+            return (
+              <div
+                key={stageId}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dragOverStage !== stageId) setDragOverStage(stageId);
+                }}
+                onDragLeave={() => {
+                  if (dragOverStage === stageId) setDragOverStage(null);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const cid = e.dataTransfer.getData('text/plain') || draggingId;
+                  setDragOverStage(null);
+                  setDraggingId(null);
+                  if (!cid) return;
+                  const target = candidates.find((c) => c.id === cid);
+                  if (!target || target.humanDecision === stageId) return;
+                  setRecentlyMovedId(cid);
+                  window.setTimeout(() => setRecentlyMovedId((prev) => (prev === cid ? null : prev)), 650);
+                  void onUpdateCandidate(cid, {
+                    humanDecision: stageId,
+                    humanDecisionNote: `Moved to ${stageLabel.toLowerCase()} via stage board drag-and-drop.`,
+                  });
+                }}
+                className={`rounded-lg p-3 space-y-2.5 min-h-[200px] border transition-all duration-200 ${
+                  dragOverStage === stageId
+                    ? 'bg-[#EFECE5] border-[#0E6245] ring-2 ring-[#0E6245]/25 scale-[1.01]'
+                    : 'bg-white border-[#E2DFD7]'
+                }`}
+              >
+                <div className="flex items-center justify-between pb-2 border-b border-[#E2DFD7]">
+                  <span className="text-xs font-semibold text-[#0C0E12]">{stageLabel}</span>
+                  <span className="font-mono text-[11px] text-[#68707C]">{items.length}</span>
+                </div>
+                <div className="space-y-2">
+                  {items.map((cand) => (
+                    <div
+                      key={cand.id}
+                      draggable
+                      onDragStart={(e) => {
+                        setDraggingId(cand.id);
+                        e.dataTransfer.setData('text/plain', cand.id);
+                        e.dataTransfer.effectAllowed = 'move';
+                      }}
+                      onDragEnd={() => {
+                        setDraggingId(null);
+                        setDragOverStage(null);
+                      }}
+                      className={`p-2.5 bg-[#F4F3EF] border rounded-md space-y-2 cursor-grab active:cursor-grabbing transition-all duration-200 ${
+                        draggingId === cand.id
+                          ? 'opacity-40 scale-[0.97] border-[#0C0E12]'
+                          : recentlyMovedId === cand.id
+                            ? 'humios-card-pop border-[#0E6245] ring-2 ring-[#0E6245]/25'
+                            : 'border-[#E2DFD7] hover:border-[#0C0E12]/40 hover:-translate-y-0.5 hover:shadow-xs'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedCandidateId(cand.id);
+                          setViewMode('list');
+                        }}
+                        className="text-left w-full cursor-pointer"
+                      >
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-xs font-semibold text-[#0C0E12] truncate">{cand.fullName}</span>
+                          <span className="font-mono text-[11px] text-[#0E6245] shrink-0">{cand.matchScore}%</span>
+                        </div>
+                        <div className="text-[11px] text-[#68707C] truncate">{cand.targetJobTitle}</div>
+                      </button>
+                      <select
+                        aria-label={`Move ${cand.fullName} stage`}
+                        value={cand.humanDecision}
+                        onChange={(e) => {
+                          const nextStage = e.target.value as HumanDecision;
+                          setRecentlyMovedId(cand.id);
+                          window.setTimeout(() => setRecentlyMovedId((prev) => (prev === cand.id ? null : prev)), 650);
+                          void onUpdateCandidate(cand.id, {
+                            humanDecision: nextStage,
+                            humanDecisionNote: `Moved to ${nextStage.replace(/_/g, ' ')} from stage board.`,
+                          });
+                        }}
+                        className="w-full px-2 py-1 text-[11px] border border-[#E2DFD7] rounded bg-white"
+                      >
+                        <option value="pending_review">Pending review</option>
+                        <option value="shortlisted">Shortlisted</option>
+                        <option value="interview_scheduled">Interview scheduled</option>
+                        <option value="offer_extended">Offer extended</option>
+                        <option value="on_hold">On hold</option>
+                      </select>
+                    </div>
+                  ))}
+                  {items.length === 0 ? (
+                    <div className="text-[11px] text-[#68707C] text-center py-6">No candidates</div>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
 
       {showCompare && comparedCandidates.length >= 2 ? (
         <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] overflow-x-auto">

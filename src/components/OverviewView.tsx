@@ -1,4 +1,4 @@
-import { ArrowRight, Briefcase, CalendarClock, CheckCircle2, FileCheck2, ShieldAlert, Users } from 'lucide-react';
+import { ArrowRight, Briefcase, CalendarClock, CheckCircle2, FileCheck2, Printer, ShieldAlert, Users } from 'lucide-react';
 import { AvatarImg } from './AvatarImg';
 import type {
   AppraisalRecord,
@@ -53,7 +53,7 @@ export function OverviewView({
     : 0;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 humios-fade-up">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E2DFD7] pb-6">
         <div>
           <p className="text-xs text-[#68707C] mb-1.5">
@@ -68,8 +68,19 @@ export function OverviewView({
                   ? 'Assistive AI agents under human review'
                   : 'People operations overview'}
           </h1>
+          <p className="hidden print:block text-[11px] text-[#68707C] mt-1">
+            Executive summary generated {new Date().toLocaleDateString()} · {activeJobs.length} active roles · {pendingReviews.length} pending human reviews · {verifiedDocs}/{documents.length} verified records
+          </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 no-print">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#0C0E12] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#F4F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            Print executive summary
+          </button>
           {persona === 'candidate' ? (
             <button
               type="button"

@@ -1,10 +1,20 @@
-import { Check, Database, Moon, Rows3, Sun, Trash2 } from 'lucide-react';
+import { Check, Database, HardDrive, Link2, Moon, Rows3, Sun, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import type { BrandLinksConfig } from '../lib/brandLinks';
+import {
+  loadStorageConfig,
+  saveStorageConfig,
+  STORAGE_PROVIDERS,
+  type ActiveStorageConfig,
+  type StorageProviderId,
+} from '../lib/storageAdapter';
 import type { OrgSettingsState } from '../types';
 
 interface SettingsAndGuideViewProps {
   orgSettings: OrgSettingsState;
   onUpdateSettings: (patch: Partial<OrgSettingsState>) => Promise<void>;
+  brandLinks?: BrandLinksConfig;
+  onUpdateBrandLinks?: (next: BrandLinksConfig) => void;
   themeMode?: 'light' | 'dark';
   compactDensity?: boolean;
   onToggleTheme?: () => void;
@@ -45,6 +55,8 @@ const API_MAP = [
 export function SettingsAndGuideView({
   orgSettings,
   onUpdateSettings,
+  brandLinks,
+  onUpdateBrandLinks,
   themeMode = 'light',
   compactDensity = false,
   onToggleTheme,
@@ -57,6 +69,15 @@ export function SettingsAndGuideView({
   const [adapters, setAdapters] = useState<AdapterStatus | null>(null);
   const [testNotice, setTestNotice] = useState('');
   const [loadingTest, setLoadingTest] = useState(false);
+  const [storageConfig, setStorageConfig] = useState<ActiveStorageConfig>(() => loadStorageConfig());
+
+  function updateStorage(patch: Partial<ActiveStorageConfig>) {
+    const next = { ...storageConfig, ...patch };
+    setStorageConfig(next);
+    saveStorageConfig(next);
+    setSaved(true);
+    setTimeout(() => setSaved(false), 1800);
+  }
 
   function refreshStatus() {
     fetch('/api/adapters/status')
@@ -300,6 +321,149 @@ export function SettingsAndGuideView({
           </label>
         </div>
       </div>
+
+      {/* Pluggable Storage / System-of-Record (SOR) Adapters */}
+      <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <HardDrive className="w-4 h-4 text-[#0C0E12]" />
+            <h2 className="text-base font-semibold text-[#0C0E12]">Storage &amp; System-of-Record (SOR) adapters</h2>
+          </div>
+          <span className="text-[11px] font-mono text-[#68707C]">
+            Active profile saved locally
+          </span>
+        </div>
+        <p className="text-xs text-[#68707C]">
+          Choose which database stores structured employee records and which object vault holds encrypted payslips, IDs, and training videos. Any market storage engine can be plugged in via environment variables during deployment.
+        </p>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <label className="block">
+            <span className="font-medium text-[#434B56]">Primary SOR database</span>
+            <select
+              value={storageConfig.databaseProvider}
+              onChange={(e) => updateStorage({ databaseProvider: e.target.value as StorageProviderId })}
+              className="mt-1 w-full px-3 py-2 border border-[#E2DFD7] rounded-md bg-white"
+            >
+              {STORAGE_PROVIDERS.filter((p) => p.id !== 's3_minio').map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.category})
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="block">
+            <span className="font-medium text-[#434B56]">Document, payslip &amp; video vault</span>
+            <select
+              value={storageConfig.documentVaultProvider}
+              onChange={(e) => updateStorage({ documentVaultProvider: e.target.value as StorageProviderId })}
+              className="mt-1 w-full px-3 py-2 border border-[#E2DFD7] rounded-md bg-white"
+            >
+              {STORAGE_PROVIDERS.filter((p) =>
+                p.id === 's3_minio' || p.id === 'supabase' || p.id === 'firestore' || p.id === 'local'
+              ).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.category})
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="overflow-x-auto border border-[#E2DFD7] rounded-md">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="bg-[#F9F8F5] text-left text-[11px] text-[#68707C] border-b border-[#E2DFD7]">
+                <th className="px-4 py-2.5 font-medium">Adapter</th>
+                <th className="px-4 py-2.5 font-medium">Best for</th>
+                <th className="px-4 py-2.5 font-medium">Required env / config</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E2DFD7]">
+              {STORAGE_PROVIDERS.map((p) => {
+                const isSelected =
+                  p.id === storageConfig.databaseProvider || p.id === storageConfig.documentVaultProvider;
+                return (
+                  <tr key={p.id} className={isSelected ? 'bg-[#F4F3EF]/70' : ''}>
+                    <td className="px-4 py-2.5 whitespace-nowrap">
+                      <div className="font-medium text-[#0C0E12]">
+                        {p.name}
+                        {isSelected ? (
+                          <span className="ml-2 text-[10px] font-mono text-[#0E6245]">Selected</span>
+                        ) : null}
+                      </div>
+                      <div className="text-[11px] text-[#68707C]">{p.category}</div>
+                    </td>
+                    <td className="px-4 py-2.5 text-[#434B56]">{p.bestFor}</td>
+                    <td className="px-4 py-2.5 font-mono text-[11px] text-[#434B56] whitespace-nowrap">
+                      {p.envHint}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {brandLinks && onUpdateBrandLinks ? (
+        <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-6 space-y-4">
+          <div className="flex items-center gap-2">
+            <Link2 className="w-4 h-4 text-[#0C0E12]" />
+            <h2 className="text-base font-semibold text-[#0C0E12]">Brand, GitHub &amp; bounty links</h2>
+          </div>
+          <p className="text-xs text-[#68707C]">
+            Updates your organization name and all links inside the <strong>Open source &amp; support</strong> view immediately.
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <label className="block md:col-span-2">
+              <span className="font-medium text-[#434B56]">Organization name</span>
+              <input
+                defaultValue={orgSettings.orgName}
+                onBlur={(e) => {
+                  const v = e.target.value.trim();
+                  if (v && v !== orgSettings.orgName) void apply({ orgName: v });
+                }}
+                className="mt-1 w-full px-3 py-2 border border-[#E2DFD7] rounded-md"
+              />
+            </label>
+            <label className="block">
+              <span className="font-medium text-[#434B56]">GitHub repository URL</span>
+              <input
+                value={brandLinks.githubUrl}
+                onChange={(e) => onUpdateBrandLinks({ ...brandLinks, githubUrl: e.target.value })}
+                className="mt-1 w-full px-3 py-2 font-mono border border-[#E2DFD7] rounded-md"
+              />
+            </label>
+            <label className="block">
+              <span className="font-medium text-[#434B56]">Feature request / Issues URL</span>
+              <input
+                value={brandLinks.issuesUrl}
+                onChange={(e) => onUpdateBrandLinks({ ...brandLinks, issuesUrl: e.target.value })}
+                className="mt-1 w-full px-3 py-2 font-mono border border-[#E2DFD7] rounded-md"
+              />
+            </label>
+            <label className="block">
+              <span className="font-medium text-[#434B56]">Urgent bounty URL (Polar.sh / Algora)</span>
+              <input
+                value={brandLinks.bountyUrl}
+                onChange={(e) => onUpdateBrandLinks({ ...brandLinks, bountyUrl: e.target.value })}
+                className="mt-1 w-full px-3 py-2 font-mono border border-[#E2DFD7] rounded-md"
+              />
+            </label>
+            <label className="block">
+              <span className="font-medium text-[#434B56]">Implementation support email</span>
+              <input
+                type="email"
+                value={brandLinks.contactEmail}
+                onChange={(e) => onUpdateBrandLinks({ ...brandLinks, contactEmail: e.target.value })}
+                className="mt-1 w-full px-3 py-2 font-mono border border-[#E2DFD7] rounded-md"
+              />
+            </label>
+          </div>
+        </div>
+      ) : null}
 
       {/* REST API Map */}
       <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] overflow-x-auto">

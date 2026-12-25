@@ -1,15 +1,31 @@
 import { Download } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { AppraisalRecord, CandidateRecord, EmployeeRecord, JobRecord } from '../types';
+import type {
+  AppraisalRecord,
+  CandidateRecord,
+  EmployeeRecord,
+  JobRecord,
+  TrainingCompletion,
+  TrainingCourse,
+} from '../types';
 
 interface AnalyticsViewProps {
   jobs: JobRecord[];
   candidates: CandidateRecord[];
   employees: EmployeeRecord[];
   appraisals: AppraisalRecord[];
+  trainings?: TrainingCourse[];
+  completions?: TrainingCompletion[];
 }
 
-export function AnalyticsView({ jobs, candidates, employees, appraisals }: AnalyticsViewProps) {
+export function AnalyticsView({
+  jobs,
+  candidates,
+  employees,
+  appraisals,
+  trainings = [],
+  completions = [],
+}: AnalyticsViewProps) {
   const sourceCounts = candidates.reduce<Record<string, number>>((acc, c) => {
     acc[c.sourcePlatform] = (acc[c.sourcePlatform] ?? 0) + 1;
     return acc;
@@ -30,6 +46,38 @@ export function AnalyticsView({ jobs, candidates, employees, appraisals }: Analy
   const avgGoal = appraisals.length
     ? Math.round(appraisals.reduce((s, a) => s + a.goalProgress, 0) / appraisals.length)
     : 0;
+
+  const funnelData = [
+    { stage: 'Sourced', count: candidates.length },
+    {
+      stage: 'Shortlisted',
+      count: candidates.filter((c) => ['shortlisted', 'interview_scheduled', 'offer_extended'].includes(c.humanDecision)).length,
+    },
+    {
+      stage: 'Interview',
+      count: candidates.filter((c) => ['interview_scheduled', 'offer_extended'].includes(c.humanDecision)).length,
+    },
+    {
+      stage: 'Offer',
+      count: candidates.filter((c) => c.humanDecision === 'offer_extended').length,
+    },
+  ];
+
+  const completedTrainingIds = new Set(completions.map((c) => c.trainingId));
+  const mandatoryCourses = trainings.filter((t) => t.mandatory);
+  const optionalCourses = trainings.filter((t) => !t.mandatory);
+  const trainingData = [
+    {
+      type: 'Mandatory',
+      completed: mandatoryCourses.filter((t) => completedTrainingIds.has(t.id)).length,
+      total: mandatoryCourses.length,
+    },
+    {
+      type: 'Optional',
+      completed: optionalCourses.filter((t) => completedTrainingIds.has(t.id)).length,
+      total: optionalCourses.length,
+    },
+  ];
 
   function downloadCsvReport() {
     const headers = ['Candidate', 'Role', 'Platform', 'MatchScore', 'HumanDecision', 'Verification'];
@@ -147,6 +195,60 @@ export function AnalyticsView({ jobs, candidates, employees, appraisals }: Analy
                   labelStyle={{ color: 'rgba(255,255,255,0.65)', marginBottom: '2px' }}
                 />
                 <Bar dataKey="headcount" fill="#0E6245" radius={[3, 3, 0, 0]} maxBarSize={44} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+        <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-5">
+          <h2 className="text-sm font-semibold text-[#0C0E12] mb-4">Hiring conversion funnel</h2>
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={funnelData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2DFD7" vertical={false} />
+                <XAxis dataKey="stage" tick={{ fontSize: 11, fill: '#434B56' }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#434B56' }} />
+                <Tooltip
+                  cursor={{ fill: 'rgba(12, 14, 18, 0.04)' }}
+                  contentStyle={{
+                    background: '#0C0E12',
+                    border: 'none',
+                    borderRadius: '6px',
+                    color: '#FFFFFF',
+                    fontSize: '12px',
+                    padding: '8px 12px',
+                  }}
+                  itemStyle={{ color: '#FFFFFF' }}
+                  labelStyle={{ color: 'rgba(255,255,255,0.65)', marginBottom: '2px' }}
+                />
+                <Bar dataKey="count" fill="#0C0E12" radius={[3, 3, 0, 0]} maxBarSize={52} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-5">
+          <h2 className="text-sm font-semibold text-[#0C0E12] mb-4">Training compliance (completed vs assigned)</h2>
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={trainingData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2DFD7" vertical={false} />
+                <XAxis dataKey="type" tick={{ fontSize: 11, fill: '#434B56' }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#434B56' }} />
+                <Tooltip
+                  cursor={{ fill: 'rgba(12, 14, 18, 0.04)' }}
+                  contentStyle={{
+                    background: '#0C0E12',
+                    border: 'none',
+                    borderRadius: '6px',
+                    color: '#FFFFFF',
+                    fontSize: '12px',
+                    padding: '8px 12px',
+                  }}
+                  itemStyle={{ color: '#FFFFFF' }}
+                  labelStyle={{ color: 'rgba(255,255,255,0.65)', marginBottom: '2px' }}
+                />
+                <Bar dataKey="total" name="Assigned" fill="#9BA3B2" radius={[3, 3, 0, 0]} maxBarSize={44} />
+                <Bar dataKey="completed" name="Completed" fill="#0E6245" radius={[3, 3, 0, 0]} maxBarSize={44} />
               </BarChart>
             </ResponsiveContainer>
           </div>

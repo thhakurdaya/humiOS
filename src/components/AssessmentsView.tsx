@@ -1,5 +1,10 @@
-import { Copy, Check, Send } from 'lucide-react';
+import { Copy, Check, Plus, Send } from 'lucide-react';
 import { useState } from 'react';
+import {
+  loadAssessmentTemplates,
+  saveAssessmentTemplates,
+  type AssessmentTemplate,
+} from '../lib/assessmentTemplates';
 import type { AssessmentRecord, CandidateRecord } from '../types';
 
 interface AssessmentsViewProps {
@@ -15,6 +20,15 @@ export function AssessmentsView({
   onCreateAssessment,
   onSubmitAssessment,
 }: AssessmentsViewProps) {
+  const [templates, setTemplates] = useState<AssessmentTemplate[]>(() => loadAssessmentTemplates());
+  const [activeTemplateId, setActiveTemplateId] = useState<string>(() => loadAssessmentTemplates()[0]?.id ?? '');
+  const [showTemplateForm, setShowTemplateForm] = useState(false);
+  const [tplRole, setTplRole] = useState('');
+  const [tplDuration, setTplDuration] = useState(45);
+  const [tplQ1, setTplQ1] = useState('');
+  const [tplQ2, setTplQ2] = useState('');
+  const [tplQ3, setTplQ3] = useState('Are you comfortable with peer code reviews and automated CI checks?');
+
   const [selectedCandId, setSelectedCandId] = useState(candidates[0]?.id ?? '');
   const [activeFormId, setActiveFormId] = useState<string | null>(null);
   const [q1, setQ1] = useState('');
@@ -22,7 +36,29 @@ export function AssessmentsView({
   const [q3, setQ3] = useState('yes');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  const activeTemplate = templates.find((t) => t.id === activeTemplateId) ?? templates[0];
   const activeForm = assessments.find((a) => a.id === activeFormId);
+
+  function handleSaveTemplate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!tplRole.trim() || !tplQ1.trim() || !tplQ2.trim()) return;
+    const nextTpl: AssessmentTemplate = {
+      id: `tpl-${Date.now().toString(36)}`,
+      roleLabel: tplRole.trim(),
+      durationMinutes: Math.max(10, Math.min(180, tplDuration)),
+      question1: tplQ1.trim(),
+      question2: tplQ2.trim(),
+      question3: tplQ3.trim() || 'Are you comfortable with collaborative engineering reviews?',
+    };
+    const updated = [nextTpl, ...templates];
+    setTemplates(updated);
+    saveAssessmentTemplates(updated);
+    setActiveTemplateId(nextTpl.id);
+    setTplRole('');
+    setTplQ1('');
+    setTplQ2('');
+    setShowTemplateForm(false);
+  }
 
   function copyLink(id: string) {
     const url = `${window.location.origin}/?assessment=${id}`;
@@ -71,6 +107,14 @@ export function AssessmentsView({
           </select>
           <button
             type="button"
+            onClick={() => setShowTemplateForm((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#0C0E12] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#F4F3EF] whitespace-nowrap cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Custom template
+          </button>
+          <button
+            type="button"
             onClick={() => {
               const cand = candidates.find((c) => c.id === selectedCandId);
               if (cand) void onCreateAssessment(cand);
@@ -81,6 +125,53 @@ export function AssessmentsView({
             Generate link
           </button>
         </div>
+      </div>
+
+      {showTemplateForm ? (
+        <form onSubmit={handleSaveTemplate} className="bg-white border border-[#E2DFD7] rounded-lg p-5 space-y-3 text-xs">
+          <div className="font-semibold text-[#0C0E12]">Create role-specific assessment template</div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <input
+              value={tplRole}
+              onChange={(e) => setTplRole(e.target.value)}
+              required
+              placeholder="Role label (e.g. Frontend React)"
+              className="sm:col-span-2 px-3 py-2 border border-[#E2DFD7] rounded-md"
+            />
+            <input
+              type="number"
+              min={10}
+              max={180}
+              value={tplDuration}
+              onChange={(e) => setTplDuration(Number(e.target.value) || 45)}
+              placeholder="Minutes"
+              className="px-3 py-2 font-mono border border-[#E2DFD7] rounded-md"
+            />
+          </div>
+          <input value={tplQ1} onChange={(e) => setTplQ1(e.target.value)} required placeholder="Question 1 (architecture / role scenario)" className="w-full px-3 py-2 border border-[#E2DFD7] rounded-md" />
+          <input value={tplQ2} onChange={(e) => setTplQ2(e.target.value)} required placeholder="Question 2 (debugging / execution)" className="w-full px-3 py-2 border border-[#E2DFD7] rounded-md" />
+          <input value={tplQ3} onChange={(e) => setTplQ3(e.target.value)} placeholder="Question 3 (yes/no collaboration check)" className="w-full px-3 py-2 border border-[#E2DFD7] rounded-md" />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setShowTemplateForm(false)} className="px-3 py-1.5 border border-[#E2DFD7] rounded-md cursor-pointer">Cancel</button>
+            <button type="submit" className="px-3.5 py-1.5 font-medium text-white bg-[#0C0E12] rounded-md cursor-pointer">Save template</button>
+          </div>
+        </form>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-[#68707C]">Active question template:</span>
+        <select
+          aria-label="Select assessment question template"
+          value={activeTemplateId}
+          onChange={(e) => setActiveTemplateId(e.target.value)}
+          className="px-2.5 py-1.5 border border-[#E2DFD7] rounded-md bg-white"
+        >
+          {templates.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.roleLabel} ({t.durationMinutes} min)
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -151,7 +242,7 @@ export function AssessmentsView({
               </div>
               <label className="block">
                 <span className="text-xs font-medium text-[#434B56]">
-                  1. How would you prevent downtime during a primary database failover?
+                  1. {activeTemplate?.question1 || 'How would you prevent downtime during a primary database failover?'}
                 </span>
                 <textarea
                   value={q1}
@@ -163,7 +254,7 @@ export function AssessmentsView({
               </label>
               <label className="block">
                 <span className="text-xs font-medium text-[#434B56]">
-                  2. Describe how you debug a latency regression in production.
+                  2. {activeTemplate?.question2 || 'Describe how you debug a latency regression in production.'}
                 </span>
                 <textarea
                   value={q2}
@@ -175,7 +266,7 @@ export function AssessmentsView({
               </label>
               <label className="block">
                 <span className="text-xs font-medium text-[#434B56]">
-                  3. Are you comfortable with automated test &amp; code review checks?
+                  3. {activeTemplate?.question3 || 'Are you comfortable with automated test & code review checks?'}
                 </span>
                 <select
                   value={q3}

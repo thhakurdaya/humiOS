@@ -17,6 +17,8 @@ export function AppraisalsView({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [managerNote, setManagerNote] = useState('');
   const [rating, setRating] = useState<AppraisalRecord['rating']>('meets');
+  const [selfEditingId, setSelfEditingId] = useState<string | null>(null);
+  const [selfNote, setSelfNote] = useState('');
 
   async function handleCreateGoal(e: React.FormEvent) {
     e.preventDefault();
@@ -99,13 +101,28 @@ export function AppraisalsView({
                 <p className="text-[#434B56]">{a.managerReview || 'Pending manager review.'}</p>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-4 pt-1">
+              <label className="flex items-center gap-2 text-xs text-[#68707C]">
+                <span>Goal progress</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={a.goalProgress}
+                  onChange={(e) => void onUpdateAppraisal(a.id, { goalProgress: Number(e.target.value) })}
+                  className="w-28 accent-[#0C0E12] cursor-pointer"
+                />
+              </label>
               <button
                 type="button"
-                onClick={() => onUpdateAppraisal(a.id, { goalProgress: Math.min(100, a.goalProgress + 10) })}
-                className="text-xs font-medium text-[#0C0E12] hover:underline cursor-pointer"
+                onClick={() => {
+                  setSelfEditingId(selfEditingId === a.id ? null : a.id);
+                  setSelfNote(a.selfReview);
+                }}
+                className="text-xs font-medium text-[#0E6245] hover:underline cursor-pointer"
               >
-                +10% progress
+                Submit self-review
               </button>
               <button
                 type="button"
@@ -119,6 +136,27 @@ export function AppraisalsView({
                 Record manager appraisal
               </button>
             </div>
+            {selfEditingId === a.id ? (
+              <div className="pt-3 border-t border-[#E2DFD7] space-y-2">
+                <textarea
+                  value={selfNote}
+                  onChange={(e) => setSelfNote(e.target.value)}
+                  rows={2}
+                  placeholder="Share achievements, blockers, and outcomes for this cycle..."
+                  className="w-full px-3 py-2 text-xs border border-[#E2DFD7] rounded-md"
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await onUpdateAppraisal(a.id, { selfReview: selfNote });
+                    setSelfEditingId(null);
+                  }}
+                  className="px-3 py-1.5 text-xs font-medium text-white bg-[#0E6245] rounded-md cursor-pointer"
+                >
+                  Save self-review
+                </button>
+              </div>
+            ) : null}
             {editingId === a.id ? (
               <div className="pt-3 border-t border-[#E2DFD7] space-y-3">
                 <textarea

@@ -162,6 +162,56 @@ aside ::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.12);
 }
 
+/* Micro-interactions: stage board drop pop, airy card entrance, drawer slide-in */
+@keyframes humiosCardPop {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.96) translateY(6px);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.015) translateY(-1px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes humiosFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes humiosSlideInRight {
+  from {
+    opacity: 0.9;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.humios-card-pop {
+  animation: humiosCardPop 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.humios-fade-up {
+  animation: humiosFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.humios-slide-in-right {
+  animation: humiosSlideInRight 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

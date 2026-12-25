@@ -1,4 +1,4 @@
-import { Archive, Plus, Trash2 } from 'lucide-react';
+import { Archive, Check, Link2, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { JobRecord } from '../types';
 
@@ -8,6 +8,7 @@ interface JobsViewProps {
   readOnly?: boolean;
   onApplyToJob?: (job: JobRecord) => void;
   onAddJob: (job: Omit<JobRecord, 'id' | 'ownerId' | 'createdAt'>) => Promise<void>;
+  onUpdateJob?: (id: string, patch: Partial<JobRecord>) => Promise<void>;
   onUpdateJobStatus: (id: string, status: JobRecord['status']) => Promise<void>;
   onDeleteJob: (id: string) => Promise<void>;
 }
@@ -20,10 +21,15 @@ export function JobsView({
   readOnly = false,
   onApplyToJob,
   onAddJob,
+  onUpdateJob,
   onUpdateJobStatus,
   onDeleteJob,
 }: JobsViewProps) {
   const [filter, setFilter] = useState<'all' | 'active' | 'stale' | 'archived'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [deptFilter, setDeptFilter] = useState('all');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [editingJob, setEditingJob] = useState<JobRecord | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState('');
   const [department, setDepartment] = useState('Engineering');
@@ -36,11 +42,24 @@ export function JobsView({
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>(['LinkedIn', 'Naukri', 'Indeed']);
   const [saving, setSaving] = useState(false);
 
+  const departments = Array.from(new Set(jobs.map((j) => j.department)));
+  const q = searchQuery.trim().toLowerCase();
+
   const visibleJobs = jobs.filter((job) => {
     const isStale = job.status === 'stale' || (job.status === 'active' && job.postedDaysAgo >= staleThreshold);
-    if (filter === 'active') return job.status === 'active' && !isStale;
-    if (filter === 'stale') return isStale;
-    if (filter === 'archived') return job.status === 'archived';
+    if (filter === 'active' && (job.status !== 'active' || isStale)) return false;
+    if (filter === 'stale' && !isStale) return false;
+    if (filter === 'archived' && job.status !== 'archived') return false;
+    if (deptFilter !== 'all' && job.department !== deptFilter) return false;
+    if (
+      q &&
+      !job.title.toLowerCase().includes(q) &&
+      !job.department.toLowerCase().includes(q) &&
+      !job.location.toLowerCase().includes(q) &&
+      !job.skills.some((s) => s.toLowerCase().includes(q))
+    ) {
+      return false;
+    }
     return true;
   });
 
@@ -259,6 +278,29 @@ export function JobsView({
         ))}
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-[#68707C] absolute left-2.5 top-1/2 -translate-y-1/2" />
+          <input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search role, city, skill…"
+            className="pl-8 pr-3 py-1.5 text-xs border border-[#E2DFD7] rounded-md bg-white w-56"
+          />
+        </div>
+        <select
+          value={deptFilter}
+          onChange={(e) => setDeptFilter(e.target.value)}
+          aria-label="Filter jobs by department"
+          className="px-2.5 py-1.5 text-xs border border-[#E2DFD7] rounded-md bg-white"
+        >
+          <option value="all">All departments</option>
+          {departments.map((d) => (
+            <option key={d} value={d}>{d}</option>
+          ))}
+        </select>
+      </div>
+
       <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -325,6 +367,30 @@ export function JobsView({
                         </button>
                       ) : (
                         <>
+                          <button
+                            type="button"
+                            aria-label={`Copy shareable link for ${job.title}`}
+                            title="Copy shareable job link"
+                            onClick={() => {
+                              const url = `${window.location.origin}/?job=${encodeURIComponent(job.id)}`;
+                              navigator.clipboard?.writeText(url).catch(() => {});
+                              setCopiedId(job.id);
+                              setTimeout(() => setCopiedId(null), 1600);
+                            }}
+                            className="inline-flex items-center gap-1 text-xs text-[#434B56] hover:text-[#0C0E12] mr-3 cursor-pointer"
+                          >
+                            {copiedId === job.id ? <Check className="w-3.5 h-3.5 text-[#0E6245]" /> : <Link2 className="w-3.5 h-3.5" />}
+                          </button>
+                          {onUpdateJob ? (
+                            <button
+                              type="button"
+                              aria-label={`Edit ${job.title}`}
+                              onClick={() => setEditingJob(job)}
+                              className="inline-flex items-center text-[#434B56] hover:text-[#0C0E12] mr-3 cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          ) : null}
                           {job.status !== 'archived' ? (
                             <button
                               type="button"
@@ -360,6 +426,129 @@ export function JobsView({
           </tbody>
         </table>
       </div>
+
+      {editingJob && onUpdateJob ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C0E12]/55 backdrop-blur-[2px] p-4"
+          onClick={() => setEditingJob(null)}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await onUpdateJob(editingJob.id, {
+                title: editingJob.title,
+                department: editingJob.department,
+                location: editingJob.location,
+                employmentType: editingJob.employmentType,
+                salaryRange: editingJob.salaryRange,
+                skills: editingJob.skills,
+                summary: editingJob.summary,
+                isTechRole: editingJob.isTechRole,
+              });
+              setEditingJob(null);
+            }}
+            className="bg-white border border-[#E2DFD7] rounded-xl shadow-xl max-w-lg w-full p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-[#E2DFD7] pb-3">
+              <h2 className="font-display text-lg font-medium text-[#0C0E12]">Edit job opening</h2>
+              <button
+                type="button"
+                aria-label="Close edit dialog"
+                onClick={() => setEditingJob(null)}
+                className="p-1 text-[#68707C] hover:text-[#0C0E12] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <label className="block sm:col-span-2">
+                <span className="text-[#434B56]">Title</span>
+                <input
+                  value={editingJob.title}
+                  onChange={(e) => setEditingJob({ ...editingJob, title: e.target.value })}
+                  required
+                  className="mt-1 w-full px-3 py-2 border border-[#E2DFD7] rounded-md"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[#434B56]">Department</span>
+                <input
+                  value={editingJob.department}
+                  onChange={(e) => setEditingJob({ ...editingJob, department: e.target.value })}
+                  className="mt-1 w-full px-3 py-2 border border-[#E2DFD7] rounded-md"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[#434B56]">Location</span>
+                <input
+                  value={editingJob.location}
+                  onChange={(e) => setEditingJob({ ...editingJob, location: e.target.value })}
+                  className="mt-1 w-full px-3 py-2 border border-[#E2DFD7] rounded-md"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[#434B56]">Employment type</span>
+                <select
+                  value={editingJob.employmentType}
+                  onChange={(e) => setEditingJob({ ...editingJob, employmentType: e.target.value as JobRecord['employmentType'] })}
+                  className="mt-1 w-full px-2.5 py-2 border border-[#E2DFD7] rounded-md bg-white"
+                >
+                  <option value="Full-time">Full-time</option>
+                  <option value="Hybrid">Hybrid</option>
+                  <option value="Remote">Remote</option>
+                  <option value="Contract">Contract</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-[#434B56]">Salary range</span>
+                <input
+                  value={editingJob.salaryRange}
+                  onChange={(e) => setEditingJob({ ...editingJob, salaryRange: e.target.value })}
+                  className="mt-1 w-full px-3 py-2 border border-[#E2DFD7] rounded-md"
+                />
+              </label>
+              <label className="block sm:col-span-2">
+                <span className="text-[#434B56]">Skills (comma-separated)</span>
+                <input
+                  value={editingJob.skills.join(', ')}
+                  onChange={(e) =>
+                    setEditingJob({
+                      ...editingJob,
+                      skills: e.target.value.split(',').map((s) => s.trim()).filter(Boolean),
+                    })
+                  }
+                  className="mt-1 w-full px-3 py-2 border border-[#E2DFD7] rounded-md"
+                />
+              </label>
+              <label className="block sm:col-span-2">
+                <span className="text-[#434B56]">Summary</span>
+                <textarea
+                  rows={2}
+                  value={editingJob.summary}
+                  onChange={(e) => setEditingJob({ ...editingJob, summary: e.target.value })}
+                  className="mt-1 w-full px-3 py-2 border border-[#E2DFD7] rounded-md"
+                />
+              </label>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingJob(null)}
+                className="px-3.5 py-2 text-xs border border-[#E2DFD7] rounded-md cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 text-xs font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] cursor-pointer"
+              >
+                Save changes
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,12 +1,15 @@
 import {
+  Award,
   CheckCircle2,
   Circle,
   ExternalLink,
   GraduationCap,
   PlayCircle,
   Plus,
+  Printer,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { useState } from 'react';
 import type {
@@ -21,6 +24,7 @@ interface LearningViewProps {
   completions: TrainingCompletion[];
   tasks: MandatoryTask[];
   currentUserName: string;
+  orgName?: string;
   canManage: boolean;
   onAddTraining: (course: Omit<TrainingCourse, 'id' | 'ownerId' | 'createdAt'>) => Promise<void>;
   onDeleteTraining: (id: string) => Promise<void>;
@@ -61,6 +65,7 @@ export function LearningView({
   completions,
   tasks,
   currentUserName,
+  orgName = 'Northwind Engineering Group',
   canManage,
   onAddTraining,
   onDeleteTraining,
@@ -73,6 +78,7 @@ export function LearningView({
   const [showAddCourse, setShowAddCourse] = useState(false);
   const [showAddTask, setShowAddTask] = useState(false);
   const [activeCourseId, setActiveCourseId] = useState<string | null>(null);
+  const [certificateCourse, setCertificateCourse] = useState<TrainingCourse | null>(null);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -621,10 +627,20 @@ export function LearningView({
 
                 <div className="pt-3 border-t border-[#E2DFD7] flex items-center justify-between gap-3">
                   {isCompletedByMe(activeCourse.id) ? (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0E6245]">
-                      <CheckCircle2 className="w-4 h-4" />
-                      Completed by {currentUserName}
-                    </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0E6245]">
+                        <CheckCircle2 className="w-4 h-4" />
+                        Completed by {currentUserName}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setCertificateCourse(activeCourse)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#0C0E12] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#F4F3EF] cursor-pointer"
+                      >
+                        <Award className="w-3.5 h-3.5 text-[#0E6245]" />
+                        View certificate
+                      </button>
+                    </div>
                   ) : (
                     <button
                       type="button"
@@ -674,6 +690,57 @@ export function LearningView({
           ))}
         </div>
       )}
+      {certificateCourse ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C0E12]/60 backdrop-blur-[2px] p-4"
+          onClick={() => setCertificateCourse(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border border-[#E2DFD7] rounded-xl shadow-2xl max-w-xl w-full overflow-hidden"
+          >
+            <div className="px-6 py-3.5 border-b border-[#E2DFD7] flex items-center justify-between no-print">
+              <span className="text-xs font-semibold text-[#0C0E12]">Training completion certificate</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#0C0E12] bg-white border border-[#E2DFD7] rounded-md cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  Print / Save PDF
+                </button>
+                <button
+                  type="button"
+                  aria-label="Close certificate"
+                  onClick={() => setCertificateCourse(null)}
+                  className="p-1 text-[#68707C] hover:text-[#0C0E12] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="p-10 text-center space-y-4">
+              <Award className="w-8 h-8 text-[#0E6245] mx-auto" />
+              <div className="text-[11px] font-mono uppercase tracking-widest text-[#68707C]">
+                {orgName} · humiOS Learning Record
+              </div>
+              <h2 className="font-display text-3xl font-medium text-[#0C0E12]">
+                Certificate of Completion
+              </h2>
+              <p className="text-xs text-[#68707C]">This certifies that</p>
+              <div className="font-display text-2xl text-[#0C0E12]">{currentUserName}</div>
+              <p className="text-xs text-[#434B56]">
+                successfully completed <strong>{certificateCourse.title}</strong> ({certificateCourse.provider} · {certificateCourse.durationMinutes} min).
+              </p>
+              <div className="pt-5 border-t border-[#E2DFD7] flex items-center justify-between text-[11px] font-mono text-[#68707C]">
+                <span>{new Date().toISOString().slice(0, 10)}</span>
+                <span>CERT-{certificateCourse.id.toUpperCase()}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  Bell,
   Bot,
   Briefcase,
   CalendarCheck,
@@ -12,6 +13,7 @@ import {
   MessageSquare,
   Moon,
   Rows3,
+  Search,
   Settings,
   Shield,
   Sun,
@@ -43,12 +45,14 @@ import { AttendanceView } from './components/AttendanceView';
 import { AvatarImg } from './components/AvatarImg';
 import { CandidatePortalView } from './components/CandidatePortalView';
 import { CandidatesView } from './components/CandidatesView';
+import { CommandPalette, type CommandItem } from './components/CommandPalette';
 import { DocumentsView } from './components/DocumentsView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ExitPortalView } from './components/ExitPortalView';
 import { JobsView } from './components/JobsView';
 import { LearningView } from './components/LearningView';
 import { LifecycleView } from './components/LifecycleView';
+import { NotificationDrawer, type ScopedNotification } from './components/NotificationDrawer';
 import { OpenSourceSupportView } from './components/OpenSourceSupportView';
 import { OverviewView } from './components/OverviewView';
 import { PayrollView } from './components/PayrollView';
@@ -57,6 +61,7 @@ import { SettingsAndGuideView } from './components/SettingsAndGuideView';
 import { HumiOSMark, SignInScreen } from './components/SignInScreen';
 import { StandaloneAssessmentPage } from './components/StandaloneAssessmentPage';
 import { TEST_CANDIDATES } from '../test-data/candidates';
+import { loadBrandLinks, saveBrandLinks, type BrandLinksConfig } from './lib/brandLinks';
 import {
   ASSETS,
   INITIAL_ORG_SETTINGS,
@@ -257,6 +262,25 @@ function HumiOSApp() {
       return false;
     }
   });
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [brandLinks, setBrandLinks] = useState<BrandLinksConfig>(() => loadBrandLinks());
+
+  function handleUpdateBrandLinks(next: BrandLinksConfig) {
+    setBrandLinks(next);
+    saveBrandLinks(next);
+  }
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((v) => !v);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = themeMode;
@@ -639,6 +663,35 @@ function HumiOSApp() {
         });
       } catch (err) {
         handleFirestoreError(err, OperationType.CREATE, `jobs/${id}`);
+      }
+    }
+  }
+
+  async function handleUpdateJob(id: string, patch: Partial<JobRecord>) {
+    setJobs((prev) => prev.map((j) => (j.id === id ? { ...j, ...patch } : j)));
+    if (isLiveCloud && isAdmin && !id.startsWith('job-staff')) {
+      const allowed = new Set([
+        'title',
+        'department',
+        'location',
+        'employmentType',
+        'salaryRange',
+        'summary',
+        'skills',
+        'platforms',
+        'status',
+        'isTechRole',
+      ]);
+      const cleanPatch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+      for (const [key, val] of Object.entries(patch)) {
+        if (allowed.has(key) && val !== undefined) {
+          cleanPatch[key] = val;
+        }
+      }
+      try {
+        await updateDoc(doc(db, 'jobs', id), cleanPatch);
+      } catch {
+        // Ignore updates to unpersisted starter records
       }
     }
   }
@@ -1457,6 +1510,132 @@ function HumiOSApp() {
   const currentNavLabel =
     visibleNavGroups.flatMap((g) => g.items).find((i) => i.id === section)?.label ?? 'humiOS';
 
+  // Strict persona-scoped action queue (zero cross-role data leakage)
+  const scopedNotifications: ScopedNotification[] = (() => {
+    const list: ScopedNotification[] = [];
+    const pendingCandidateCount = candidates.filter((c) => c.humanDecision === 'pending_review').length;
+    const staleJobCount = jobs.filter(
+      (j) => j.status === 'stale' || (j.status === 'active' && j.postedDaysAgo >= orgSettings.staleJobDaysThreshold)
+    ).length;
+    const incompleteMandatoryCount = trainings.filter(
+      (t) => t.mandatory && !completions.some((c) => c.trainingId === t.id && c.employeeName === displayName)
+    ).length;
+    const openTaskCount = mandatoryTasks.filter((t) => !t.completed).length;
+
+    if (persona === 'hr') {
+      if (pendingCandidateCount > 0) {
+        list.push({
+          id: 'hr-cand-review',
+          title: `${pendingCandidateCount} candidate${pendingCandidateCount === 1 ? '' : 's'} awaiting human review`,
+          detail: 'Review match evidence and log an explicit human decision.',
+          severity: 'warn',
+          targetSection: 'candidates',
+        });
+      }
+      if (staleJobCount > 0) {
+        list.push({
+          id: 'hr-stale-jobs',
+          title: `${staleJobCount} stale job opening${staleJobCount === 1 ? '' : 's'}`,
+          detail: `Open longer than ${orgSettings.staleJobDaysThreshold} days. Archive or refresh listing.`,
+          severity: 'warn',
+          targetSection: 'jobs',
+        });
+      }
+      const pendingLeaves = leaves.filter((l) => l.status === 'pending').length;
+      if (pendingLeaves > 0) {
+        list.push({
+          id: 'hr-leaves',
+          title: `${pendingLeaves} pending leave request${pendingLeaves === 1 ? '' : 's'}`,
+          detail: 'Approve or decline time-off requests in Leave & payroll.',
+          severity: 'info',
+          targetSection: 'payroll',
+        });
+      }
+      const missingAtt = attendance.filter((a) => a.status === 'missing' || a.status === 'late').length;
+      if (missingAtt > 0) {
+        list.push({
+          id: 'hr-att',
+          title: `${missingAtt} attendance alert${missingAtt === 1 ? '' : 's'}`,
+          detail: 'Follow up on missing or late check-ins.',
+          severity: 'info',
+          targetSection: 'attendance',
+        });
+      }
+    } else if (persona === 'candidate') {
+      const unsignedOffers = candidates.filter(
+        (c) => c.humanDecision === 'offer_extended' && !c.offerSignedBy
+      ).length;
+      if (unsignedOffers > 0) {
+        list.push({
+          id: 'cand-offers',
+          title: `${unsignedOffers} offer letter${unsignedOffers === 1 ? '' : 's'} ready for signature`,
+          detail: 'Review compensation terms and countersign inside your portal.',
+          severity: 'warn',
+          targetSection: 'candidate_portal',
+        });
+      }
+      const openAssess = assessments.filter((a) => a.status !== 'submitted').length;
+      if (openAssess > 0) {
+        list.push({
+          id: 'cand-assess',
+          title: `${openAssess} pending technical assessment${openAssess === 1 ? '' : 's'}`,
+          detail: 'Complete assigned assessments to advance your application.',
+          severity: 'info',
+          targetSection: 'assessments',
+        });
+      }
+    } else if (persona === 'employee') {
+      if (incompleteMandatoryCount > 0) {
+        list.push({
+          id: 'emp-trn',
+          title: `${incompleteMandatoryCount} mandatory course${incompleteMandatoryCount === 1 ? '' : 's'} incomplete`,
+          detail: 'Finish assigned compliance training to unlock completion certificates.',
+          severity: 'warn',
+          targetSection: 'trainings',
+        });
+      }
+      if (openTaskCount > 0) {
+        list.push({
+          id: 'emp-tasks',
+          title: `${openTaskCount} onboarding task${openTaskCount === 1 ? '' : 's'} remaining`,
+          detail: 'Complete required firm acknowledgements in My training & tasks.',
+          severity: 'info',
+          targetSection: 'trainings',
+        });
+      }
+    } else if (persona === 'leadership') {
+      if (staleJobCount > 0) {
+        list.push({
+          id: 'ldr-stale',
+          title: `${staleJobCount} aged requisition${staleJobCount === 1 ? '' : 's'} flagged`,
+          detail: 'Check hiring velocity and department bottlenecks in Overview.',
+          severity: 'warn',
+          targetSection: 'overview',
+        });
+      }
+      if (incompleteMandatoryCount > 0) {
+        list.push({
+          id: 'ldr-trn',
+          title: `${incompleteMandatoryCount} compliance course${incompleteMandatoryCount === 1 ? '' : 's'} open`,
+          detail: 'Track organization completion rate inside Training compliance.',
+          severity: 'info',
+          targetSection: 'trainings',
+        });
+      }
+    } else if (persona === 'ai_agents') {
+      if (pendingCandidateCount > 0) {
+        list.push({
+          id: 'ai-cand',
+          title: `${pendingCandidateCount} profile${pendingCandidateCount === 1 ? '' : 's'} ready for assisted ranking`,
+          detail: 'Summarize strengths and open gaps without auto-rejection.',
+          severity: 'info',
+          targetSection: 'candidates',
+        });
+      }
+    }
+    return list;
+  })();
+
   return (
     <div className="min-h-screen bg-[#F4F3EF] flex">
       {/* Mobile backdrop */}
@@ -1592,6 +1771,18 @@ function HumiOSApp() {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
+              onClick={() => setCommandOpen(true)}
+              aria-label="Open command palette"
+              className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1.5 text-xs text-[#68707C] bg-white border border-[#E2DFD7] rounded-md hover:text-[#0C0E12] hover:border-[#0C0E12]/30 cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>Quick jump</span>
+              <span className="font-mono text-[10px] px-1 py-0.5 bg-[#F4F3EF] rounded border border-[#E2DFD7]">
+                ⌘K
+              </span>
+            </button>
+            <button
+              type="button"
               aria-label="Toggle compact table spacing"
               title={compactDensity ? 'Standard table spacing' : 'Compact enterprise tables'}
               onClick={() => setCompactDensity((v) => !v)}
@@ -1602,6 +1793,20 @@ function HumiOSApp() {
               }`}
             >
               <Rows3 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Open role-scoped notifications"
+              title="Action queue"
+              onClick={() => setNotifOpen(true)}
+              className="relative p-1.5 rounded-md border border-[#E2DFD7] bg-white text-[#434B56] hover:text-[#0C0E12] transition-colors cursor-pointer"
+            >
+              <Bell className="w-3.5 h-3.5" />
+              {scopedNotifications.length > 0 ? (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#0E6245] text-white text-[10px] font-mono font-semibold flex items-center justify-center leading-none">
+                  {scopedNotifications.length}
+                </span>
+              ) : null}
             </button>
             <button
               type="button"
@@ -1673,6 +1878,7 @@ function HumiOSApp() {
                 setSection('candidate_portal');
               }}
               onAddJob={handleAddJob}
+              onUpdateJob={handleUpdateJob}
               onUpdateJobStatus={handleUpdateJobStatus}
               onDeleteJob={handleDeleteJob}
             />
@@ -1748,6 +1954,7 @@ function HumiOSApp() {
               completions={completions}
               tasks={mandatoryTasks}
               currentUserName={displayName}
+              orgName={orgSettings.orgName}
               canManage={persona === 'hr' && (!user || isAdmin)}
               onAddTraining={handleAddTraining}
               onDeleteTraining={handleDeleteTraining}
@@ -1795,12 +2002,15 @@ function HumiOSApp() {
               candidates={candidates}
               employees={employees}
               appraisals={appraisals}
+              trainings={trainings}
+              completions={completions}
             />
           ) : null}
           {section === 'exit_portal' ? (
             <ExitPortalView
               employees={employees}
               documents={documents}
+              orgName={orgSettings.orgName}
               onProcessExit={handleProcessExit}
               onVerifyPersonalEmail={(id) => handleUpdateEmployee(id, { personalEmailVerified: true })}
             />
@@ -1809,6 +2019,8 @@ function HumiOSApp() {
             <SettingsAndGuideView
               orgSettings={orgSettings}
               onUpdateSettings={handleUpdateSettings}
+              brandLinks={brandLinks}
+              onUpdateBrandLinks={handleUpdateBrandLinks}
               themeMode={themeMode}
               compactDensity={compactDensity}
               onToggleTheme={() => setThemeMode((v) => (v === 'dark' ? 'light' : 'dark'))}
@@ -1818,9 +2030,59 @@ function HumiOSApp() {
               onClearTestCandidates={handleClearTestCandidates}
             />
           ) : null}
-          {section === 'support' ? <OpenSourceSupportView /> : null}
+          {section === 'support' ? <OpenSourceSupportView brandLinks={brandLinks} /> : null}
         </main>
       </div>
+      <CommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        items={[
+          ...visibleNavGroups.flatMap((g) =>
+            g.items.map<CommandItem>((item) => ({
+              id: `nav-${item.id}`,
+              label: item.label,
+              group: g.heading,
+              onSelect: () => setSection(item.id),
+            }))
+          ),
+          {
+            id: 'act-theme',
+            label: themeMode === 'dark' ? 'Switch to light stone theme' : 'Switch to dark obsidian theme',
+            group: 'Preferences',
+            onSelect: () => setThemeMode((v) => (v === 'dark' ? 'light' : 'dark')),
+          },
+          {
+            id: 'act-density',
+            label: compactDensity ? 'Use standard table spacing' : 'Enable compact enterprise tables',
+            group: 'Preferences',
+            onSelect: () => setCompactDensity((v) => !v),
+          },
+          ...(persona === 'hr' || persona === 'ai_agents'
+            ? [
+                {
+                  id: 'act-load-test',
+                  label: 'Load 15 imageless test candidates',
+                  group: 'QA Dataset',
+                  hint: 'test-data/candidates.json',
+                  onSelect: () => {
+                    void handleLoadTestCandidates();
+                    setSection('candidates');
+                  },
+                },
+              ]
+            : []),
+        ]}
+      />
+      <NotificationDrawer
+        open={notifOpen}
+        persona={persona}
+        items={scopedNotifications}
+        onClose={() => setNotifOpen(false)}
+        onNavigate={(target) => {
+          setSection(target);
+          setNotifOpen(false);
+        }}
+      />
     </div>
   );
 }

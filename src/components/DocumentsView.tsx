@@ -19,9 +19,23 @@ export function DocumentsView({
   const [docType, setDocType] = useState<DocumentItem['docType']>('Education');
   const [fileName, setFileName] = useState('');
   const [sampleContent, setSampleContent] = useState('');
+  const [computedFileHash, setComputedFileHash] = useState('');
   const [verifyHashInput, setVerifyHashInput] = useState('');
   const [verifyResult, setVerifyResult] = useState('');
   const [uploading, setUploading] = useState(false);
+
+  async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFileName(file.name);
+    const buffer = await file.arrayBuffer();
+    const digest = await crypto.subtle.digest('SHA-256', buffer);
+    const hex = Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    setComputedFileHash(hex);
+    setSampleContent(`FILE_SHA256:${hex}`);
+  }
 
   async function handleUploadAndVerify(e: React.FormEvent) {
     e.preventDefault();
@@ -44,25 +58,29 @@ export function DocumentsView({
         txReference?: string;
       };
 
-      const isDuplicate = documents.some((d) => d.sha256Hash === data.sha256Hash);
+      const finalHash = computedFileHash || data.sha256Hash;
+      const isDuplicate = documents.some((d) => d.sha256Hash === finalHash);
       await onAddDocument({
         ownerName: ownerName.trim(),
         docType,
         fileName: fileName.trim(),
-        sha256Hash: data.sha256Hash,
+        sha256Hash: finalHash,
         chainAnchored: data.chainAnchored,
         txReference: data.txReference || '',
         verificationStatus: isDuplicate ? 'flagged' : 'verified',
         fraudRiskNote: isDuplicate
           ? 'Duplicate SHA-256 detected — flagged for manual HR fraud review.'
-          : data.chainAnchored
-            ? 'Integrity verified and anchored to ledger.'
-            : 'SHA-256 verified locally (blockchain optional toggle off).',
+          : computedFileHash
+            ? 'Binary file SHA-256 verified locally via Web Crypto.'
+            : data.chainAnchored
+              ? 'Integrity verified and anchored to ledger.'
+              : 'SHA-256 verified locally (blockchain optional toggle off).',
         postExitVisible: docType === 'Payslip' || docType === 'Tax Form' || docType === 'Relieving Letter' || docType === 'Offer Letter',
       });
       setOwnerName('');
       setFileName('');
       setSampleContent('');
+      setComputedFileHash('');
     } finally {
       setUploading(false);
     }
@@ -124,12 +142,24 @@ export function DocumentsView({
               <input value={fileName} onChange={(e) => setFileName(e.target.value)} required placeholder="Degree_Cert.pdf" className="mt-1 w-full px-3 py-2 text-xs border border-[#E2DFD7] rounded-md" />
             </label>
           </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#0C0E12] bg-[#F4F3EF] border border-[#E2DFD7] rounded-md hover:border-[#0C0E12]/40 cursor-pointer">
+              <Upload className="w-3.5 h-3.5" />
+              Pick file to hash (real SHA-256)
+              <input type="file" className="hidden" onChange={handleFileSelect} />
+            </label>
+            {computedFileHash ? (
+              <span className="text-[11px] font-mono text-[#0E6245] truncate max-w-[260px]">
+                SHA-256: {computedFileHash}
+              </span>
+            ) : null}
+          </div>
           <label className="block">
             <span className="text-xs text-[#434B56]">Optional document content / serial for duplicate fraud check</span>
             <input
               value={sampleContent}
               onChange={(e) => setSampleContent(e.target.value)}
-              placeholder="Paste text extract or leave blank to hash metadata"
+              placeholder="Paste text extract or pick a file above"
               className="mt-1 w-full px-3 py-2 text-xs border border-[#E2DFD7] rounded-md"
             />
           </label>

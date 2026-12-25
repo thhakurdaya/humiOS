@@ -1,0 +1,263 @@
+{
+  "entities": {
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Non-sensitive user profile metadata for workspace display.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["candidate", "hr", "leadership"] },
+        "department": { "type": "string", "maxLength": 80 },
+        "avatarUrl": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Isolated PII and cryptographic verification commitments for a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "corporateEmail": { "type": "string", "maxLength": 180 },
+        "personalEmail": { "type": "string", "maxLength": 180 },
+        "govIdCommitment": { "type": "string", "maxLength": 128 },
+        "zkpProofHash": { "type": "string", "maxLength": 128 },
+        "corporateEmailVerified": { "type": "boolean" },
+        "govIdVerified": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "updatedAt"]
+    },
+    "Job": {
+      "title": "Job",
+      "description": "Open or archived job requisition managed by HR.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 140 },
+        "department": { "type": "string", "maxLength": 80 },
+        "location": { "type": "string", "maxLength": 100 },
+        "employmentType": { "type": "string", "enum": ["Full-time", "Contract", "Hybrid", "Remote"] },
+        "salaryRange": { "type": "string", "maxLength": 80 },
+        "summary": { "type": "string", "maxLength": 1200 },
+        "skills": { "type": "array" },
+        "platforms": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "paused", "stale", "archived"] },
+        "postedDaysAgo": { "type": "number" },
+        "applicantCount": { "type": "number" },
+        "isTechRole": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "department", "location", "employmentType", "status", "isTechRole", "createdAt", "updatedAt"]
+    },
+    "Candidate": {
+      "title": "Candidate",
+      "description": "Candidate record ranked for a role with strict human-in-the-loop decisions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetJobId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetJobTitle": { "type": "string", "maxLength": 140 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "headline": { "type": "string", "maxLength": 180 },
+        "sourcePlatform": { "type": "string", "enum": ["LinkedIn", "Naukri", "Indeed", "GitHub", "Freelance", "Direct Chat", "Resume Upload"] },
+        "location": { "type": "string", "maxLength": 100 },
+        "experienceYears": { "type": "number" },
+        "matchScore": { "type": "number" },
+        "skills": { "type": "array" },
+        "awards": { "type": "array" },
+        "projects": { "type": "array" },
+        "experienceSummary": { "type": "string", "maxLength": 1500 },
+        "humanDecision": { "type": "string", "enum": ["pending_review", "shortlisted", "interview_scheduled", "offer_extended", "on_hold", "rejected"] },
+        "humanDecisionNote": { "type": "string", "maxLength": 600 },
+        "interviewSlot": { "type": "string", "maxLength": 120 },
+        "assessmentScore": { "type": "number" },
+        "assessmentCompleted": { "type": "boolean" },
+        "footprintSummary": { "type": "string", "maxLength": 1500 },
+        "footprintUpdatedAt": { "type": "string", "maxLength": 60 },
+        "verificationStatus": { "type": "string", "enum": ["unverified", "pending", "zkp_verified"] },
+        "smartOfferHash": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "targetJobId", "fullName", "sourcePlatform", "matchScore", "humanDecision", "createdAt", "updatedAt"]
+    },
+    "ResumeVault": {
+      "title": "ResumeVault",
+      "description": "Parsed resume entries maintained per job opening.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jobId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "maxLength": 180 },
+        "extractedName": { "type": "string", "maxLength": 120 },
+        "extractedSummary": { "type": "string", "maxLength": 1200 },
+        "skills": { "type": "array" },
+        "sha256Hash": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "jobId", "fileName", "extractedName", "sha256Hash", "createdAt"]
+    },
+    "Assessment": {
+      "title": "Assessment",
+      "description": "Technical role questionnaire link and scored candidate response.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "candidateId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "candidateName": { "type": "string", "maxLength": 120 },
+        "jobTitle": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "enum": ["sent", "submitted"] },
+        "score": { "type": "number" },
+        "answersSummary": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "candidateId", "candidateName", "jobTitle", "status", "createdAt", "updatedAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Active, onboarding, and exited employee records with buddy and org mapping.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "roleTitle": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 80 },
+        "managerName": { "type": "string", "maxLength": 120 },
+        "teamName": { "type": "string", "maxLength": 80 },
+        "buddyName": { "type": "string", "maxLength": 120 },
+        "day30Progress": { "type": "number" },
+        "status": { "type": "string", "enum": ["onboarding", "active", "exited"] },
+        "startDate": { "type": "string", "maxLength": 40 },
+        "exitDate": { "type": "string", "maxLength": 40 },
+        "alumniAccessUntil": { "type": "string", "maxLength": 40 },
+        "personalEmailVerified": { "type": "boolean" },
+        "projects": { "type": "array" },
+        "prevEmployerStatus": { "type": "string", "enum": ["pending", "verified", "flagged"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "fullName", "roleTitle", "department", "status", "startDate", "createdAt", "updatedAt"]
+    },
+    "AttendanceLog": {
+      "title": "AttendanceLog",
+      "description": "Daily time and attendance log with reminder status.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeName": { "type": "string", "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 20 },
+        "checkIn": { "type": "string", "maxLength": 20 },
+        "checkOut": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["present", "late", "remote", "missing"] },
+        "reminderSent": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "employeeName", "date", "status", "reminderSent", "createdAt"]
+    },
+    "LeaveRequest": {
+      "title": "LeaveRequest",
+      "description": "Employee leave request and HR approval record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeName": { "type": "string", "maxLength": 120 },
+        "leaveType": { "type": "string", "enum": ["Annual", "Sick", "Parental", "Unpaid"] },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "days": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "approved", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "employeeName", "leaveType", "startDate", "endDate", "days", "status", "createdAt", "updatedAt"]
+    },
+    "Appraisal": {
+      "title": "Appraisal",
+      "description": "Annual performance review and goal tracking record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeName": { "type": "string", "maxLength": 120 },
+        "cycle": { "type": "string", "maxLength": 40 },
+        "goalSummary": { "type": "string", "maxLength": 600 },
+        "goalProgress": { "type": "number" },
+        "selfReview": { "type": "string", "maxLength": 800 },
+        "managerReview": { "type": "string", "maxLength": 800 },
+        "rating": { "type": "string", "enum": ["pending", "meets", "exceeds", "needs_focus"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "employeeName", "cycle", "goalSummary", "goalProgress", "rating", "createdAt", "updatedAt"]
+    },
+    "DocumentRecord": {
+      "title": "DocumentRecord",
+      "description": "Verified document metadata, SHA-256 hash, fraud check result, and optional chain anchor.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "docType": { "type": "string", "enum": ["Gov ID", "Education", "Offer Letter", "Previous Work", "Payslip", "Tax Form", "Relieving Letter"] },
+        "fileName": { "type": "string", "maxLength": 180 },
+        "sha256Hash": { "type": "string", "maxLength": 128 },
+        "chainAnchored": { "type": "boolean" },
+        "txReference": { "type": "string", "maxLength": 128 },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "flagged"] },
+        "fraudRiskNote": { "type": "string", "maxLength": 300 },
+        "postExitVisible": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "ownerName", "docType", "fileName", "sha256Hash", "chainAnchored", "verificationStatus", "createdAt"]
+    },
+    "OrgSettings": {
+      "title": "OrgSettings",
+      "description": "Self-hosted firm configuration toggles for blockchain, ZKP, AI model, and 3PL payroll.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgName": { "type": "string", "maxLength": 120 },
+        "blockchainEnabled": { "type": "boolean" },
+        "zkpEnabled": { "type": "boolean" },
+        "preferredAiModel": { "type": "string", "maxLength": 80 },
+        "payrollProvider": { "type": "string", "maxLength": 80 },
+        "staleJobDaysThreshold": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "orgName", "blockchainEnabled", "zkpEnabled", "preferredAiModel", "payrollProvider", "staleJobDaysThreshold", "updatedAt"]
+    },
+    "AuditFeedback": {
+      "title": "AuditFeedback",
+      "description": "Recruiter feedback and human-in-the-loop review trail.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["recruiter_feedback", "human_decision", "verification_note", "ai_prompt"] },
+        "message": { "type": "string", "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "actorName", "category", "message", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": { "$ref": "UserPublic" }, "description": "Non-sensitive user profile." },
+    "/users/{uid}/private/{docId}": { "schema": { "$ref": "UserPrivate" }, "description": "Isolated PII and ZKP commitments." },
+    "/jobs/{jobId}": { "schema": { "$ref": "Job" }, "description": "Job openings and stale job lifecycle." },
+    "/candidates/{candidateId}": { "schema": { "$ref": "Candidate" }, "description": "Ranked candidates with human-in-the-loop decisions." },
+    "/candidates/{candidateId}/resumes/{resumeId}": { "schema": { "$ref": "ResumeVault" }, "description": "Parsed resume records." },
+    "/assessments/{assessmentId}": { "schema": { "$ref": "Assessment" }, "description": "Technical role questionnaires and scores." },
+    "/employees/{employeeId}": { "schema": { "$ref": "Employee" }, "description": "Employee ERM records, buddies, and exits." },
+    "/attendanceLogs/{logId}": { "schema": { "$ref": "AttendanceLog" }, "description": "Time and attendance entries." },
+    "/leaveRequests/{requestId}": { "schema": { "$ref": "LeaveRequest" }, "description": "Employee leave requests." },
+    "/appraisals/{appraisalId}": { "schema": { "$ref": "Appraisal" }, "description": "Performance reviews and annual goals." },
+    "/documents/{docId}": { "schema": { "$ref": "DocumentRecord" }, "description": "Verified documents and optional blockchain hashes." },
+    "/orgSettings/{orgId}": { "schema": { "$ref": "OrgSettings" }, "description": "Organization toggles and 3PL connector config." },
+    "/auditFeedback/{entryId}": { "schema": { "$ref": "AuditFeedback" }, "description": "Human review and recruiter feedback logs." }
+  }
+}

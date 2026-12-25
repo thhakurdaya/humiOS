@@ -1,0 +1,480 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'dayathhakur@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isOptionalBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    function isValidStringArray(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 120));
+    }
+
+    function isValidUserPublic(data) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'role', 'department', 'avatarUrl', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidBoundedString(data.displayName, 120) && data.displayName.size() > 0
+        && data.role in ['candidate', 'hr', 'leadership']
+        && isOptionalString(data, 'department', 80)
+        && isOptionalString(data, 'avatarUrl', 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['ownerId', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'corporateEmail', 'personalEmail', 'govIdCommitment', 'zkpProofHash', 'corporateEmailVerified', 'govIdVerified', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isOptionalString(data, 'corporateEmail', 180)
+        && isOptionalString(data, 'personalEmail', 180)
+        && isOptionalString(data, 'govIdCommitment', 128)
+        && isOptionalString(data, 'zkpProofHash', 128)
+        && isOptionalBool(data, 'corporateEmailVerified')
+        && isOptionalBool(data, 'govIdVerified')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJob(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'department', 'location', 'employmentType', 'status', 'isTechRole', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'department', 'location', 'employmentType', 'salaryRange', 'summary', 'skills', 'platforms', 'status', 'postedDaysAgo', 'applicantCount', 'isTechRole', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidBoundedString(data.title, 140) && data.title.size() > 0
+        && isValidBoundedString(data.department, 80)
+        && isValidBoundedString(data.location, 100)
+        && data.employmentType in ['Full-time', 'Contract', 'Hybrid', 'Remote']
+        && isOptionalString(data, 'salaryRange', 80)
+        && isOptionalString(data, 'summary', 1200)
+        && (!('skills' in data) || isValidStringArray(data.skills, 20))
+        && (!('platforms' in data) || isValidStringArray(data.platforms, 10))
+        && data.status in ['active', 'paused', 'stale', 'archived']
+        && isOptionalNumber(data, 'postedDaysAgo', 0, 3650)
+        && isOptionalNumber(data, 'applicantCount', 0, 100000)
+        && data.isTechRole is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCandidate(data) {
+      return data.keys().hasAll(['ownerId', 'targetJobId', 'fullName', 'sourcePlatform', 'matchScore', 'humanDecision', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'targetJobId', 'targetJobTitle', 'fullName', 'headline', 'sourcePlatform',
+          'location', 'experienceYears', 'matchScore', 'skills', 'awards', 'projects',
+          'experienceSummary', 'humanDecision', 'humanDecisionNote', 'interviewSlot',
+          'assessmentScore', 'assessmentCompleted', 'footprintSummary', 'footprintUpdatedAt',
+          'verificationStatus', 'smartOfferHash', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.targetJobId)
+        && isOptionalString(data, 'targetJobTitle', 140)
+        && isValidBoundedString(data.fullName, 120) && data.fullName.size() > 0
+        && isOptionalString(data, 'headline', 180)
+        && data.sourcePlatform in ['LinkedIn', 'Naukri', 'Indeed', 'GitHub', 'Freelance', 'Direct Chat', 'Resume Upload']
+        && isOptionalString(data, 'location', 100)
+        && isOptionalNumber(data, 'experienceYears', 0, 60)
+        && data.matchScore is number && data.matchScore >= 0 && data.matchScore <= 100
+        && (!('skills' in data) || isValidStringArray(data.skills, 25))
+        && (!('awards' in data) || isValidStringArray(data.awards, 15))
+        && (!('projects' in data) || isValidStringArray(data.projects, 15))
+        && isOptionalString(data, 'experienceSummary', 1500)
+        && data.humanDecision in ['pending_review', 'shortlisted', 'interview_scheduled', 'offer_extended', 'on_hold', 'rejected']
+        && isOptionalString(data, 'humanDecisionNote', 600)
+        && isOptionalString(data, 'interviewSlot', 120)
+        && isOptionalNumber(data, 'assessmentScore', 0, 100)
+        && isOptionalBool(data, 'assessmentCompleted')
+        && isOptionalString(data, 'footprintSummary', 1500)
+        && isOptionalString(data, 'footprintUpdatedAt', 60)
+        && (!('verificationStatus' in data) || data.verificationStatus in ['unverified', 'pending', 'zkp_verified'])
+        && isOptionalString(data, 'smartOfferHash', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidResumeVault(data) {
+      return data.keys().hasAll(['ownerId', 'jobId', 'fileName', 'extractedName', 'sha256Hash', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'jobId', 'fileName', 'extractedName', 'extractedSummary', 'skills', 'sha256Hash', 'createdAt'])
+        && isValidId(data.ownerId)
+        && isValidId(data.jobId)
+        && isValidBoundedString(data.fileName, 180)
+        && isValidBoundedString(data.extractedName, 120)
+        && isOptionalString(data, 'extractedSummary', 1200)
+        && (!('skills' in data) || isValidStringArray(data.skills, 25))
+        && isValidBoundedString(data.sha256Hash, 128)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAssessment(data) {
+      return data.keys().hasAll(['ownerId', 'candidateId', 'candidateName', 'jobTitle', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'candidateId', 'candidateName', 'jobTitle', 'status', 'score', 'answersSummary', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidId(data.candidateId)
+        && isValidBoundedString(data.candidateName, 120)
+        && isValidBoundedString(data.jobTitle, 140)
+        && data.status in ['sent', 'submitted']
+        && isOptionalNumber(data, 'score', 0, 100)
+        && isOptionalString(data, 'answersSummary', 1500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['ownerId', 'fullName', 'roleTitle', 'department', 'status', 'startDate', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'fullName', 'roleTitle', 'department', 'managerName', 'teamName',
+          'buddyName', 'day30Progress', 'status', 'startDate', 'exitDate',
+          'alumniAccessUntil', 'personalEmailVerified', 'projects', 'prevEmployerStatus',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidBoundedString(data.fullName, 120)
+        && isValidBoundedString(data.roleTitle, 120)
+        && isValidBoundedString(data.department, 80)
+        && isOptionalString(data, 'managerName', 120)
+        && isOptionalString(data, 'teamName', 80)
+        && isOptionalString(data, 'buddyName', 120)
+        && isOptionalNumber(data, 'day30Progress', 0, 100)
+        && data.status in ['onboarding', 'active', 'exited']
+        && isValidBoundedString(data.startDate, 40)
+        && isOptionalString(data, 'exitDate', 40)
+        && isOptionalString(data, 'alumniAccessUntil', 40)
+        && isOptionalBool(data, 'personalEmailVerified')
+        && (!('projects' in data) || isValidStringArray(data.projects, 20))
+        && (!('prevEmployerStatus' in data) || data.prevEmployerStatus in ['pending', 'verified', 'flagged'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttendanceLog(data) {
+      return data.keys().hasAll(['ownerId', 'employeeName', 'date', 'status', 'reminderSent', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'employeeName', 'date', 'checkIn', 'checkOut', 'status', 'reminderSent', 'createdAt'])
+        && isValidId(data.ownerId)
+        && isValidBoundedString(data.employeeName, 120)
+        && isValidBoundedString(data.date, 20)
+        && isOptionalString(data, 'checkIn', 20)
+        && isOptionalString(data, 'checkOut', 20)
+        && data.status in ['present', 'late', 'remote', 'missing']
+        && data.reminderSent is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLeaveRequest(data) {
+      return data.keys().hasAll(['ownerId', 'employeeName', 'leaveType', 'startDate', 'endDate', 'days', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'employeeName', 'leaveType', 'startDate', 'endDate', 'days', 'reason', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidBoundedString(data.employeeName, 120)
+        && data.leaveType in ['Annual', 'Sick', 'Parental', 'Unpaid']
+        && isValidBoundedString(data.startDate, 20)
+        && isValidBoundedString(data.endDate, 20)
+        && data.days is number && data.days >= 0.5 && data.days <= 180
+        && isOptionalString(data, 'reason', 400)
+        && data.status in ['pending', 'approved', 'declined']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppraisal(data) {
+      return data.keys().hasAll(['ownerId', 'employeeName', 'cycle', 'goalSummary', 'goalProgress', 'rating', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'employeeName', 'cycle', 'goalSummary', 'goalProgress', 'selfReview', 'managerReview', 'rating', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidBoundedString(data.employeeName, 120)
+        && isValidBoundedString(data.cycle, 40)
+        && isValidBoundedString(data.goalSummary, 600)
+        && data.goalProgress is number && data.goalProgress >= 0 && data.goalProgress <= 100
+        && isOptionalString(data, 'selfReview', 800)
+        && isOptionalString(data, 'managerReview', 800)
+        && data.rating in ['pending', 'meets', 'exceeds', 'needs_focus']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentRecord(data) {
+      return data.keys().hasAll(['ownerId', 'ownerName', 'docType', 'fileName', 'sha256Hash', 'chainAnchored', 'verificationStatus', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'ownerName', 'docType', 'fileName', 'sha256Hash', 'chainAnchored', 'txReference', 'verificationStatus', 'fraudRiskNote', 'postExitVisible', 'createdAt'])
+        && isValidId(data.ownerId)
+        && isValidBoundedString(data.ownerName, 120)
+        && data.docType in ['Gov ID', 'Education', 'Offer Letter', 'Previous Work', 'Payslip', 'Tax Form', 'Relieving Letter']
+        && isValidBoundedString(data.fileName, 180)
+        && isValidBoundedString(data.sha256Hash, 128)
+        && data.chainAnchored is bool
+        && isOptionalString(data, 'txReference', 128)
+        && data.verificationStatus in ['pending', 'verified', 'flagged']
+        && isOptionalString(data, 'fraudRiskNote', 300)
+        && isOptionalBool(data, 'postExitVisible')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOrgSettings(data) {
+      return data.keys().hasAll(['ownerId', 'orgName', 'blockchainEnabled', 'zkpEnabled', 'preferredAiModel', 'payrollProvider', 'staleJobDaysThreshold', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'orgName', 'blockchainEnabled', 'zkpEnabled', 'preferredAiModel', 'payrollProvider', 'staleJobDaysThreshold', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidBoundedString(data.orgName, 120)
+        && data.blockchainEnabled is bool
+        && data.zkpEnabled is bool
+        && isValidBoundedString(data.preferredAiModel, 80)
+        && isValidBoundedString(data.payrollProvider, 80)
+        && data.staleJobDaysThreshold is number && data.staleJobDaysThreshold >= 7 && data.staleJobDaysThreshold <= 365
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditFeedback(data) {
+      return data.keys().hasAll(['ownerId', 'actorName', 'category', 'message', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'actorName', 'category', 'message', 'createdAt'])
+        && isValidId(data.ownerId)
+        && isValidBoundedString(data.actorName, 120)
+        && data.category in ['recruiter_feedback', 'human_decision', 'verification_note', 'ai_prompt']
+        && isValidBoundedString(data.message, 800)
+        && data.createdAt is timestamp;
+    }
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isValidUserPublic(incoming()) && isOwner(uid)
+        && incoming().ownerId == request.auth.uid
+        && incoming().role == 'candidate'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) && isValidUserPublic(incoming()) && (
+        isAdmin() ||
+        (isOwner(uid) && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().role == existing().role
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'avatarUrl', 'updatedAt']))
+      );
+      allow delete: if isValidId(uid) && isAdmin();
+
+      match /private/{docId} {
+        allow get: if isValidId(uid) && isValidId(docId) && (isOwner(uid) || isAdmin());
+        allow list: if isOwner(uid) || isAdmin();
+        allow create: if isValidId(uid) && isValidId(docId) && isValidUserPrivate(incoming())
+          && (isOwner(uid) || isAdmin())
+          && incoming().ownerId == uid
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(docId) && isValidUserPrivate(incoming()) && (
+          isAdmin() ||
+          (isOwner(uid) && incoming().ownerId == existing().ownerId
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['corporateEmail', 'personalEmail', 'govIdCommitment', 'zkpProofHash', 'updatedAt']))
+        );
+        allow delete: if isValidId(uid) && isValidId(docId) && isAdmin();
+      }
+    }
+
+    match /jobs/{jobId} {
+      allow get: if isValidId(jobId) && (existing().status == 'active' || isAdmin());
+      allow list: if existing().status == 'active' || isAdmin();
+      allow create: if isValidId(jobId) && isAdmin() && isValidJob(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(jobId) && isValidJob(incoming()) && isAdmin()
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(jobId) && isAdmin();
+    }
+
+    match /candidates/{candidateId} {
+      allow get: if isValidId(candidateId) && (isAdmin() || isOwner(existing().ownerId));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(candidateId) && isVerifiedUser() && isValidCandidate(incoming())
+        && incoming().ownerId == request.auth.uid
+        && (isAdmin() || incoming().humanDecision == 'pending_review')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(candidateId) && isValidCandidate(incoming()) && (
+        (isAdmin() && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time) ||
+        (isOwner(existing().ownerId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().humanDecision == existing().humanDecision
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['headline', 'location', 'skills', 'awards', 'projects', 'experienceSummary', 'verificationStatus', 'assessmentScore', 'assessmentCompleted', 'updatedAt']))
+      );
+      allow delete: if isValidId(candidateId) && isAdmin();
+
+      match /resumes/{resumeId} {
+        allow get: if isValidId(candidateId) && isValidId(resumeId) && (isAdmin() || isOwner(existing().ownerId));
+        allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+        allow create: if isValidId(candidateId) && isValidId(resumeId) && isVerifiedUser() && isValidResumeVault(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(candidateId) && isValidId(resumeId) && isAdmin();
+      }
+    }
+
+    match /assessments/{assessmentId} {
+      allow get: if isValidId(assessmentId) && (isAdmin() || isOwner(existing().ownerId));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(assessmentId) && isVerifiedUser() && isValidAssessment(incoming())
+        && (isAdmin() || incoming().ownerId == request.auth.uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(assessmentId) && isValidAssessment(incoming()) && (
+        isAdmin() ||
+        (isOwner(existing().ownerId) && existing().status == 'sent'
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'score', 'answersSummary', 'updatedAt']))
+      );
+      allow delete: if isValidId(assessmentId) && isAdmin();
+    }
+
+    match /employees/{employeeId} {
+      allow get: if isValidId(employeeId) && (isAdmin() || isOwner(existing().ownerId));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(employeeId) && isAdmin() && isValidEmployee(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(employeeId) && isValidEmployee(incoming()) && (
+        isAdmin() ||
+        (isOwner(existing().ownerId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().status == existing().status
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['day30Progress', 'personalEmailVerified', 'updatedAt']))
+      );
+      allow delete: if isValidId(employeeId) && isAdmin();
+    }
+
+    match /attendanceLogs/{logId} {
+      allow get: if isValidId(logId) && (isAdmin() || isOwner(existing().ownerId));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(logId) && isVerifiedUser() && isValidAttendanceLog(incoming())
+        && (isAdmin() || incoming().ownerId == request.auth.uid)
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(logId) && isValidAttendanceLog(incoming()) && (
+        isAdmin() ||
+        (isOwner(existing().ownerId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['checkOut', 'status']))
+      );
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    match /leaveRequests/{requestId} {
+      allow get: if isValidId(requestId) && (isAdmin() || isOwner(existing().ownerId));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(requestId) && isVerifiedUser() && isValidLeaveRequest(incoming())
+        && incoming().ownerId == request.auth.uid
+        && (isAdmin() || incoming().status == 'pending')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId) && isValidLeaveRequest(incoming()) && (
+        isAdmin() ||
+        (isOwner(existing().ownerId) && existing().status == 'pending'
+          && incoming().ownerId == existing().ownerId
+          && incoming().status == existing().status
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['reason', 'updatedAt']))
+      );
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    match /appraisals/{appraisalId} {
+      allow get: if isValidId(appraisalId) && (isAdmin() || isOwner(existing().ownerId));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(appraisalId) && isVerifiedUser() && isValidAppraisal(incoming())
+        && (isAdmin() || incoming().ownerId == request.auth.uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(appraisalId) && isValidAppraisal(incoming()) && (
+        isAdmin() ||
+        (isOwner(existing().ownerId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().rating == existing().rating
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['goalProgress', 'selfReview', 'updatedAt']))
+      );
+      allow delete: if isValidId(appraisalId) && isAdmin();
+    }
+
+    match /documents/{docId} {
+      allow get: if isValidId(docId) && (isAdmin() || isOwner(existing().ownerId));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(docId) && isVerifiedUser() && isValidDocumentRecord(incoming())
+        && (isAdmin() || incoming().ownerId == request.auth.uid)
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(docId) && isValidDocumentRecord(incoming()) && isAdmin()
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /orgSettings/{orgId} {
+      allow get: if isValidId(orgId) && isVerifiedUser();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(orgId) && isAdmin() && isValidOrgSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /auditFeedback/{entryId} {
+      allow get: if isValidId(entryId) && (isAdmin() || isOwner(existing().ownerId));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(entryId) && isVerifiedUser() && isValidAuditFeedback(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

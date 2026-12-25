@@ -1,0 +1,42 @@
+name: Community Feature Request
+description: Suggest an improvement or bug fix for the open-source humiOS roadmap (free backlog).
+labels: ["community-request", "enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for contributing to **humiOS**! Community requests are reviewed as maintainer time permits.
+        If your team needs **immediate delivery**, please use the **Urgent Feature Bounty** template instead.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature or Problem Summary
+      placeholder: Describe the workflow gap or improvement you need.
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module Area
+      options:
+        - Hiring & Candidate Ranking
+        - Candidate Portal & Offers
+        - Employee Learning & LMS
+        - Attendance, Leave & Payroll
+        - Appraisals & Analytics
+        - Self-Hosting / AI Providers
+        - UI & Accessibility
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution / Acceptance Criteria
+      placeholder: How should this behave for HR, Candidates, or Employees?
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Principles
+      options:
+        - label: This keeps human review in control of hiring and rejection decisions.
+          required: true

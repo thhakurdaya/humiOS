@@ -1,0 +1,28 @@
+services:
+  humios:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - OLLAMA_MODEL=llama3.2
+      - APP_DATA_KEY=${APP_DATA_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - BLOCKCHAIN_PROVIDER=${BLOCKCHAIN_PROVIDER:-local}
+      - PAYROLL_PROVIDER=${PAYROLL_PROVIDER:-local}
+    depends_on:
+      - ollama
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama_data:/root/.ollama
+    expose:
+      - "11434"
+    restart: unless-stopped
+
+volumes:
+  ollama_data:

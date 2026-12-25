@@ -1,5 +1,6 @@
-import { Printer } from 'lucide-react';
+import { Download, Printer } from 'lucide-react';
 import { useState } from 'react';
+import { downloadCsv } from '../lib/csv';
 import type { LeaveRecord, OrgSettingsState } from '../types';
 
 interface PayrollViewProps {
@@ -316,6 +317,22 @@ function PayslipBuilder({
         <div className="border-t border-[#E2DFD7] pt-2 flex justify-between text-sm font-semibold">
           <span className="text-[#0C0E12]">Net payable</span>
           <span className="font-mono text-[#0C0E12]">{fmt(net)}</span>
+        </div>
+        <div className="pt-2 no-print">
+          <button
+            type="button"
+            onClick={() =>
+              downloadCsv(
+                `humios-payslip-${employeeName.toLowerCase().replace(/\s+/g, '-')}-${period}.csv`,
+                ['Employee', 'Period', 'Provider', 'Basic', 'HRA', 'Allowances', 'Bonus', 'Gross', 'TDS', 'PF', 'OtherDeductions', 'NetPayable'],
+                [[employeeName, period, payrollProvider, basic, hra, allowance, bonus, gross, tds, pf, otherDeduction, net]]
+              )
+            }
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#0C0E12] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#F4F3EF] cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Download payslip CSV
+          </button>
         </div>
       </div>
     </div>

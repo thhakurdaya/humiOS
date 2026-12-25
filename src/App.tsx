@@ -5,12 +5,16 @@ import {
   CalendarCheck,
   FileCheck2,
   GraduationCap,
+  HeartHandshake,
   LayoutDashboard,
   LogOut,
   Menu,
   MessageSquare,
+  Moon,
+  Rows3,
   Settings,
   Shield,
+  Sun,
   Target,
   UserCheck,
   Users,
@@ -45,12 +49,14 @@ import { ExitPortalView } from './components/ExitPortalView';
 import { JobsView } from './components/JobsView';
 import { LearningView } from './components/LearningView';
 import { LifecycleView } from './components/LifecycleView';
+import { OpenSourceSupportView } from './components/OpenSourceSupportView';
 import { OverviewView } from './components/OverviewView';
 import { PayrollView } from './components/PayrollView';
 import { RecruiterAssistantView } from './components/RecruiterAssistantView';
 import { SettingsAndGuideView } from './components/SettingsAndGuideView';
 import { HumiOSMark, SignInScreen } from './components/SignInScreen';
 import { StandaloneAssessmentPage } from './components/StandaloneAssessmentPage';
+import { TEST_CANDIDATES } from '../test-data/candidates';
 import {
   ASSETS,
   INITIAL_ORG_SETTINGS,
@@ -155,6 +161,13 @@ const PERSONA_NAV_GROUPS: Record<
         { id: 'exit_portal', label: 'Exit & alumni', icon: Shield },
       ],
     },
+    {
+      heading: 'Governance',
+      items: [
+        { id: 'settings', label: 'Setup & dev guide', icon: Settings },
+        { id: 'support', label: 'Open source & support', icon: HeartHandshake },
+      ],
+    },
   ],
   candidate: [
     {
@@ -192,7 +205,10 @@ const PERSONA_NAV_GROUPS: Record<
     },
     {
       heading: 'Governance',
-      items: [{ id: 'settings', label: 'Setup & dev guide', icon: Settings }],
+      items: [
+        { id: 'settings', label: 'Setup & dev guide', icon: Settings },
+        { id: 'support', label: 'Open source & support', icon: HeartHandshake },
+      ],
     },
   ],
   ai_agents: [
@@ -201,7 +217,8 @@ const PERSONA_NAV_GROUPS: Record<
       items: [
         { id: 'ai_assistant', label: 'Recruiter AI', icon: Bot },
         { id: 'candidates', label: 'Candidate insights', icon: Users },
-        { id: 'settings', label: 'Ollama & API setup', icon: Settings },
+        { id: 'settings', label: 'AI & API setup', icon: Settings },
+        { id: 'support', label: 'Open source & support', icon: HeartHandshake },
       ],
     },
   ],
@@ -226,6 +243,38 @@ function HumiOSApp() {
   const [persona, setPersona] = useState<Persona>('hr');
   const [section, setSection] = useState<NavSection>('candidate_portal');
   const [selectedRoleHint, setSelectedRoleHint] = useState<string>('');
+  const [themeMode, setThemeMode] = useState<'light' | 'dark'>(() => {
+    try {
+      return localStorage.getItem('humios_theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+  const [compactDensity, setCompactDensity] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('humios_density') === 'compact';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = themeMode;
+    try {
+      localStorage.setItem('humios_theme', themeMode);
+    } catch {
+      // ignore storage errors
+    }
+  }, [themeMode]);
+
+  useEffect(() => {
+    document.documentElement.dataset.density = compactDensity ? 'compact' : 'standard';
+    try {
+      localStorage.setItem('humios_density', compactDensity ? 'compact' : 'standard');
+    } catch {
+      // ignore storage errors
+    }
+  }, [compactDensity]);
   const [assessmentParam, setAssessmentParam] = useState<string>(() => {
     try {
       return new URLSearchParams(window.location.search).get('assessment') || '';
@@ -1169,6 +1218,23 @@ function HumiOSApp() {
   async function handleUpdateSettings(patch: Partial<OrgSettingsState>) {
     const next = { ...orgSettings, ...patch };
     setOrgSettings(next);
+    if (patch.aiProvider || patch.preferredAiModel) {
+      const derivedProvider =
+        patch.aiProvider ??
+        (next.preferredAiModel.startsWith('gemini') ? 'gemini' : 'ollama');
+      try {
+        await fetch('/api/ai/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            aiProvider: derivedProvider,
+            preferredAiModel: next.preferredAiModel,
+          }),
+        });
+      } catch {
+        // Ignore offline config sync failure
+      }
+    }
     if (isLiveCloud && isAdmin) {
       try {
         await setDoc(doc(db, 'orgSettings', 'default'), {
@@ -1185,6 +1251,21 @@ function HumiOSApp() {
         handleFirestoreError(err, OperationType.WRITE, 'orgSettings/default');
       }
     }
+  }
+
+  async function handleLoadTestCandidates(): Promise<number> {
+    const existingIds = new Set(candidates.map((c) => c.id));
+    const toAdd = TEST_CANDIDATES.filter((c) => !existingIds.has(c.id));
+    if (toAdd.length === 0) return 0;
+    setCandidates((prev) => [...toAdd, ...prev]);
+    await handleLogFeedback('recruiter_feedback', `Loaded ${toAdd.length} imageless QA test candidates from test-data/candidates.json.`);
+    return toAdd.length;
+  }
+
+  async function handleClearTestCandidates(): Promise<void> {
+    const testIds = new Set(TEST_CANDIDATES.map((c) => c.id));
+    setCandidates((prev) => prev.filter((c) => !testIds.has(c.id) && c.ownerId !== 'test-dummy-seed'));
+    await handleLogFeedback('recruiter_feedback', 'Cleared QA test dummy candidates from active workspace.');
   }
 
   async function handleAddTraining(course: Omit<TrainingCourse, 'id' | 'ownerId' | 'createdAt'>) {
@@ -1508,7 +1589,29 @@ function HumiOSApp() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              aria-label="Toggle compact table spacing"
+              title={compactDensity ? 'Standard table spacing' : 'Compact enterprise tables'}
+              onClick={() => setCompactDensity((v) => !v)}
+              className={`p-1.5 rounded-md border transition-colors cursor-pointer ${
+                compactDensity
+                  ? 'border-[#0C0E12] bg-[#EFECE5] text-[#0C0E12]'
+                  : 'border-[#E2DFD7] bg-white text-[#434B56] hover:text-[#0C0E12]'
+              }`}
+            >
+              <Rows3 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Toggle light and dark theme"
+              title={themeMode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              onClick={() => setThemeMode((v) => (v === 'dark' ? 'light' : 'dark'))}
+              className="p-1.5 rounded-md border border-[#E2DFD7] bg-white text-[#434B56] hover:text-[#0C0E12] transition-colors cursor-pointer"
+            >
+              {themeMode === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            </button>
             {!user ? (
               <button
                 type="button"
@@ -1584,6 +1687,10 @@ function HumiOSApp() {
               onAddResumeAndCandidate={handleAddResumeAndCandidate}
               onSendAssessmentLink={handleCreateAssessment}
               onHireCandidate={handleHireCandidate}
+              onAddCandidate={async (cand) => {
+                await handleAddCandidate(cand);
+              }}
+              onLoadTestCandidates={handleLoadTestCandidates}
               onLogFeedback={handleLogFeedback}
             />
           ) : null}
@@ -1609,10 +1716,21 @@ function HumiOSApp() {
             <CandidatePortalView
               key={selectedRoleHint || 'default'}
               jobs={jobs}
+              candidates={candidates}
               orgSettings={orgSettings}
               selectedRoleHint={selectedRoleHint}
               onSubmitApplication={async (cand) => {
                 await handleAddCandidate(cand);
+              }}
+              onSignOffer={async (candidateId, signatureName, signedHash) => {
+                await handleUpdateCandidate(candidateId, {
+                  humanDecision: 'offer_extended',
+                  smartOfferHash: signedHash,
+                  offerSignedBy: signatureName,
+                  offerSignedAt: new Date().toISOString(),
+                  humanDecisionNote: `Offer electronically signed by ${signatureName}.`,
+                });
+                await handleLogFeedback('human_decision', `Candidate ${signatureName} countersigned offer letter.`);
               }}
               onSaveVerificationCommitment={handleSaveVerificationCommitment}
             />
@@ -1691,8 +1809,16 @@ function HumiOSApp() {
             <SettingsAndGuideView
               orgSettings={orgSettings}
               onUpdateSettings={handleUpdateSettings}
+              themeMode={themeMode}
+              compactDensity={compactDensity}
+              onToggleTheme={() => setThemeMode((v) => (v === 'dark' ? 'light' : 'dark'))}
+              onToggleDensity={() => setCompactDensity((v) => !v)}
+              testDataLoadedCount={candidates.filter((c) => c.ownerId === 'test-dummy-seed').length}
+              onLoadTestCandidates={handleLoadTestCandidates}
+              onClearTestCandidates={handleClearTestCandidates}
             />
           ) : null}
+          {section === 'support' ? <OpenSourceSupportView /> : null}
         </main>
       </div>
     </div>

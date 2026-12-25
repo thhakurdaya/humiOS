@@ -1,0 +1,46 @@
+name: Urgent Feature Bounty (Fast-Track)
+description: Request immediate prioritized delivery backed by a minimal paid contribution.
+labels: ["urgent-funded", "bounty"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Need a feature shipped **immediately** or deployed inside your own company infrastructure?
+        Submit your requirements below and link a backing pledge on **Polar.sh** or **Algora.io** (or email our team for internal hosting).
+  - type: input
+    id: organization
+    attributes:
+      label: Company / Team Name
+      placeholder: e.g. Northwind Engineering
+    validations:
+      required: true
+  - type: dropdown
+    id: engagement
+    attributes:
+      label: Engagement Type
+      options:
+        - Urgent Feature (Issue Bounty — Polar.sh / Algora)
+        - Private Company Hosting & Ollama Deployment
+        - Custom 3PL Payroll / Verification Integration
+        - Dedicated Implementation & Team Training
+    validations:
+      required: true
+  - type: input
+    id: target_date
+    attributes:
+      label: Target Delivery Window
+      placeholder: e.g. Within 7 business days
+    validations:
+      required: true
+  - type: textarea
+    id: requirements
+    attributes:
+      label: Detailed Scope & Acceptance Criteria
+      placeholder: Describe the exact deliverable and how we should verify completion.
+    validations:
+      required: true
+  - type: input
+    id: bounty_link
+    attributes:
+      label: Polar.sh / Algora Pledge URL (optional)
+      placeholder: https://polar.sh/YOUR_ORG/...

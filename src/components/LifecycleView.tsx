@@ -1,5 +1,6 @@
-import { CheckCircle2, UserPlus } from 'lucide-react';
+import { CheckCircle2, Download, Upload, UserPlus } from 'lucide-react';
 import { useState } from 'react';
+import { downloadCsv, parseCsv } from '../lib/csv';
 import type { EmployeeRecord } from '../types';
 import { AvatarImg } from './AvatarImg';
 
@@ -21,6 +22,54 @@ export function LifecycleView({
   const [department, setDepartment] = useState('Engineering');
   const [managerName, setManagerName] = useState('Martin Halvorsen');
   const [buddyName, setBuddyName] = useState('Ananya Rao');
+  const [csvNotice, setCsvNotice] = useState('');
+
+  function handleExportEmployees() {
+    downloadCsv(
+      `humios-employees-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['fullName', 'roleTitle', 'department', 'managerName', 'teamName', 'buddyName', 'status', 'startDate', 'projects'],
+      employees.map((e) => [
+        e.fullName,
+        e.roleTitle,
+        e.department,
+        e.managerName,
+        e.teamName,
+        e.buddyName,
+        e.status,
+        e.startDate,
+        e.projects.join('; '),
+      ])
+    );
+    setCsvNotice(`Exported ${employees.length} employees to CSV.`);
+  }
+
+  async function handleImportEmployees(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const rows = parseCsv(await file.text());
+    let added = 0;
+    for (const row of rows) {
+      const name = row.fullname || row.name || '';
+      if (!name) continue;
+      await onAddEmployee({
+        fullName: name,
+        roleTitle: row.roletitle || row.role || 'Team Member',
+        department: row.department || 'Engineering',
+        managerName: row.managername || row.manager || 'Martin Halvorsen',
+        teamName: row.teamname || row.team || 'Core Team',
+        buddyName: row.buddyname || row.buddy || 'Ananya Rao',
+        day30Progress: 10,
+        status: (row.status as EmployeeRecord['status']) || 'onboarding',
+        startDate: row.startdate || new Date().toISOString().slice(0, 10),
+        personalEmailVerified: false,
+        projects: (row.projects || 'Onboarding Sprint').split(/[;|,]/).map((p) => p.trim()).filter(Boolean),
+        prevEmployerStatus: 'pending',
+      });
+      added += 1;
+    }
+    setCsvNotice(added > 0 ? `Imported ${added} employee(s) from CSV.` : 'No valid employee rows found.');
+    e.target.value = '';
+  }
 
   async function handleOnboard(e: React.FormEvent) {
     e.preventDefault();
@@ -59,15 +108,36 @@ export function LifecycleView({
             Employee lifecycle &amp; org structure
           </h1>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowAdd((v) => !v)}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <UserPlus className="w-4 h-4" />
-          Onboard employee
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportEmployees}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#0C0E12] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#F4F3EF] cursor-pointer whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
+          </button>
+          <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#0C0E12] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#F4F3EF] cursor-pointer whitespace-nowrap">
+            <Upload className="w-3.5 h-3.5" />
+            Import CSV
+            <input type="file" accept=".csv,text/csv" className="hidden" onChange={handleImportEmployees} />
+          </label>
+          <button
+            type="button"
+            onClick={() => setShowAdd((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            Onboard employee
+          </button>
+        </div>
       </div>
+
+      {csvNotice ? (
+        <div className="px-4 py-2.5 text-xs text-[#0E6245] bg-white border border-[#E2DFD7] rounded-md">
+          {csvNotice}
+        </div>
+      ) : null}
 
       {showAdd ? (
         <form onSubmit={handleOnboard} className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">

@@ -49,6 +49,25 @@ export function AttendanceView({
         </div>
       ) : null}
 
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 tabular-nums">
+        <div className="bg-white border border-[#E2DFD7] rounded-lg p-4">
+          <div className="text-[11px] text-[#68707C]">Present / Remote</div>
+          <div className="mt-1 font-mono text-2xl font-medium text-[#0E6245]">
+            {attendance.filter((r) => r.status === 'present' || r.status === 'remote').length}
+          </div>
+        </div>
+        <div className="bg-white border border-[#E2DFD7] rounded-lg p-4">
+          <div className="text-[11px] text-[#68707C]">Late / Missing check-ins</div>
+          <div className="mt-1 font-mono text-2xl font-medium text-[#9A5810]">
+            {attendance.filter((r) => r.status === 'late' || r.status === 'missing').length}
+          </div>
+        </div>
+        <div className="bg-white border border-[#E2DFD7] rounded-lg p-4">
+          <div className="text-[11px] text-[#68707C]">Standard annual leave quota</div>
+          <div className="mt-1 font-mono text-2xl font-medium text-[#0C0E12]">18 days</div>
+        </div>
+      </div>
+
       <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] overflow-x-auto">
         <table className="w-full text-xs">
           <thead>

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
+import { GoogleGenAI } from '@google/genai';
 import express, { type Request, type Response } from 'express';
 import { z } from 'zod';
 
@@ -17,6 +18,26 @@ app.use(express.json({ limit: '10mb' }));
 
 const OLLAMA_BASE_URL = (process.env.OLLAMA_BASE_URL || 'http://localhost:11434').replace(/\/+$/, '');
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'llama3.2';
+const GEMINI_DEFAULT_MODEL = 'gemini-helium';
+
+const ALLOWED_GEMINI_MODELS = new Set([
+  'gemini-helium',
+  'gemini-4-neon',
+  'gemini-3.5-flash-lite',
+]);
+
+let runtimeAiProvider: 'ollama' | 'gemini' = 'ollama';
+let runtimeOllamaModel = OLLAMA_MODEL;
+let runtimeGeminiModel = GEMINI_DEFAULT_MODEL;
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) return null;
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+}
 
 function sha256Hex(input: string): string {
   return crypto.createHash('sha256').update(input).digest('hex');
@@ -78,25 +99,103 @@ async function checkOllamaReachable(): Promise<boolean> {
   }
 }
 
-function ollamaErrorMessage(err: unknown): { status: number; message: string } {
+function aiErrorMessage(err: unknown): { status: number; message: string } {
   const raw = err instanceof Error ? err.message : String(err);
+  if (runtimeAiProvider === 'gemini') {
+    if (raw.includes('GEMINI_API_KEY')) {
+      return {
+        status: 503,
+        message: 'Gemini is selected in Settings, but GEMINI_API_KEY is not configured on the server. Switch back to local Ollama or configure GEMINI_API_KEY.',
+      };
+    }
+    return { status: 502, message: raw };
+  }
   if (raw.includes('ECONNREFUSED') || raw.includes('fetch failed') || raw.includes('timeout')) {
     return {
       status: 503,
-      message: `Local Ollama endpoint (${OLLAMA_BASE_URL}) is unreachable. Start Ollama with "ollama serve" and pull "${OLLAMA_MODEL}", or set OLLAMA_BASE_URL in your environment.`,
+      message: `Local Ollama endpoint (${OLLAMA_BASE_URL}) is unreachable. Start Ollama with "ollama serve" and pull "${runtimeOllamaModel}", or switch AI provider to Gemini in Settings.`,
     };
   }
   return { status: 502, message: raw };
 }
 
-app.get('/api/health', async (_req: Request, res: Response) => {
-  const aiReachable = await checkOllamaReachable();
+async function callConfiguredAi(options: {
+  messages: OllamaMessage[];
+  jsonMode?: boolean;
+}): Promise<{ content: string; model: string }> {
+  if (runtimeAiProvider === 'gemini') {
+    const ai = getGeminiClient();
+    if (!ai) {
+      throw new Error('GEMINI_API_KEY is not set on this server.');
+    }
+    const systemMsg = options.messages.find((m) => m.role === 'system')?.content;
+    const conversation = options.messages
+      .filter((m) => m.role !== 'system')
+      .map((m) => `${m.role === 'assistant' ? 'Assistant' : 'User'}: ${m.content}`)
+      .join('\n\n');
+
+    const interaction = await ai.interactions.create({
+      model: runtimeGeminiModel,
+      input: conversation,
+      ...(systemMsg ? { system_instruction: systemMsg } : {}),
+      ...(options.jsonMode
+        ? { response_format: { type: 'text', mime_type: 'application/json' } }
+        : {}),
+    });
+
+    const text =
+      (interaction as { output_text?: string }).output_text?.trim() ||
+      '';
+    return { content: text, model: `gemini/${runtimeGeminiModel}` };
+  }
+
+  const res = await callOllamaChat({
+    messages: options.messages,
+    jsonMode: options.jsonMode,
+    model: runtimeOllamaModel,
+  });
+  return { content: res.content, model: `ollama/${res.model}` };
+}
+
+const aiConfigSchema = z.object({
+  aiProvider: z.enum(['ollama', 'gemini']),
+  preferredAiModel: z.string().min(1).max(80),
+});
+
+app.post('/api/ai/config', (req: Request, res: Response) => {
+  const parsed = aiConfigSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid AI configuration payload.' });
+    return;
+  }
+  runtimeAiProvider = parsed.data.aiProvider;
+  const cleanedModel = parsed.data.preferredAiModel.replace(/^(ollama|gemini)\//i, '').trim();
+  if (runtimeAiProvider === 'gemini') {
+    runtimeGeminiModel = ALLOWED_GEMINI_MODELS.has(cleanedModel) ? cleanedModel : GEMINI_DEFAULT_MODEL;
+  } else if (cleanedModel) {
+    runtimeOllamaModel = cleanedModel;
+  }
   res.json({
     ok: true,
-    aiProvider: 'ollama',
-    aiConfigured: aiReachable,
+    aiProvider: runtimeAiProvider,
+    aiModel: runtimeAiProvider === 'gemini' ? runtimeGeminiModel : runtimeOllamaModel,
+    geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+  });
+});
+
+app.get('/api/health', async (_req: Request, res: Response) => {
+  const ollamaReachable = await checkOllamaReachable();
+  const geminiConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
+  const aiConfigured = runtimeAiProvider === 'gemini' ? geminiConfigured : ollamaReachable;
+  res.json({
+    ok: true,
+    aiProvider: runtimeAiProvider,
+    aiConfigured,
+    ollamaReachable,
+    geminiConfigured,
     ollamaBaseUrl: OLLAMA_BASE_URL,
-    ollamaModel: OLLAMA_MODEL,
+    ollamaModel: runtimeOllamaModel,
+    geminiModel: runtimeGeminiModel,
   });
 });
 
@@ -132,13 +231,13 @@ app.post('/api/ai/recruiter-chat', async (req: Request, res: Response) => {
       { role: 'user', content: parsed.data.message },
     ];
 
-    const result = await callOllamaChat({ messages });
+    const result = await callConfiguredAi({ messages });
     res.json({
       reply: result.content || 'No response generated. Please rephrase your question.',
-      model: `ollama/${result.model}`,
+      model: result.model,
     });
   } catch (err) {
-    const info = ollamaErrorMessage(err);
+    const info = aiErrorMessage(err);
     res.status(info.status).json({ error: info.message });
   }
 });
@@ -179,7 +278,7 @@ app.post('/api/ai/candidate-chat', async (req: Request, res: Response) => {
       { role: 'user', content: parsed.data.message },
     ];
 
-    const result = await callOllamaChat({ messages, jsonMode: true });
+    const result = await callConfiguredAi({ messages, jsonMode: true });
     const data = parseJsonSafe<{
       reply: string;
       readyToSubmit: boolean;
@@ -191,7 +290,7 @@ app.post('/api/ai/candidate-chat', async (req: Request, res: Response) => {
 
     res.json(data);
   } catch (err) {
-    const info = ollamaErrorMessage(err);
+    const info = aiErrorMessage(err);
     res.status(info.status).json({ error: info.message });
   }
 });
@@ -224,7 +323,7 @@ app.post('/api/ai/extract-resume', async (req: Request, res: Response) => {
   }
 
   try {
-    const result = await callOllamaChat({
+    const result = await callConfiguredAi({
       jsonMode: true,
       messages: [
         {
@@ -246,7 +345,7 @@ app.post('/api/ai/extract-resume', async (req: Request, res: Response) => {
       fileName: parsed.data.fileName,
     });
   } catch (err) {
-    const info = ollamaErrorMessage(err);
+    const info = aiErrorMessage(err);
     res.status(info.status).json({ error: info.message, sha256Hash });
   }
 });
@@ -266,12 +365,12 @@ app.post('/api/ai/footprint-refresh', async (req: Request, res: Response) => {
   }
 
   try {
-    const result = await callOllamaChat({
+    const result = await callConfiguredAi({
       messages: [
         {
           role: 'system',
           content:
-            'You are running on an offline local Ollama model without live web search access. Summarize ONLY the provided candidate context and note clearly what public profiles (GitHub, portfolio, freelance links) a recruiter should verify manually or via a configured search adapter.',
+            'Summarize ONLY the provided candidate context and note clearly what public profiles (GitHub, portfolio, freelance links) a recruiter should verify manually or via a configured search adapter.',
         },
         {
           role: 'user',
@@ -281,12 +380,12 @@ app.post('/api/ai/footprint-refresh', async (req: Request, res: Response) => {
     });
 
     res.json({
-      summary: result.content || 'Offline Ollama endpoint returned no text. Configure a search adapter for automated weekly web crawling.',
+      summary: result.content || 'AI provider returned no summary text. Configure a search adapter for automated weekly web crawling.',
       sources: [],
       updatedAt: new Date().toISOString(),
     });
   } catch (err) {
-    const info = ollamaErrorMessage(err);
+    const info = aiErrorMessage(err);
     res.status(info.status).json({ error: info.message });
   }
 });
@@ -357,11 +456,14 @@ function createSaltedCommitment(value: string): { commitment: string; saltPrefix
 // Adapter boundary status (never exposes keys or secrets)
 app.get('/api/adapters/status', async (_req: Request, res: Response) => {
   const ollamaReachable = await checkOllamaReachable();
+  const geminiConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
   const { configured: dataKeyConfigured } = getDataKey();
   res.json({
-    aiProvider: 'ollama',
-    aiConfigured: ollamaReachable,
-    aiModel: OLLAMA_MODEL,
+    aiProvider: runtimeAiProvider,
+    aiConfigured: runtimeAiProvider === 'gemini' ? geminiConfigured : ollamaReachable,
+    ollamaReachable,
+    geminiConfigured,
+    aiModel: runtimeAiProvider === 'gemini' ? runtimeGeminiModel : runtimeOllamaModel,
     ollamaBaseUrl: OLLAMA_BASE_URL,
     encryptionAlgorithm: 'AES-256-GCM',
     dataKeyConfigured,

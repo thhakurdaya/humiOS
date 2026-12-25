@@ -27,6 +27,7 @@
     color: var(--color-ink);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 
   h1, h2, .font-display {
@@ -47,6 +48,95 @@
   input, select, textarea {
     font-family: var(--font-sans);
   }
+}
+
+/* Dark theme overrides mapped cleanly over humiOS stone/obsidian palette */
+:root[data-theme="dark"] body,
+:root[data-theme="dark"] .bg-\[\#F4F3EF\] {
+  background-color: #101319 !important;
+  color: #EEF0F4;
+}
+
+:root[data-theme="dark"] .bg-\[\#F4F3EF\]\/85 {
+  background-color: rgba(16, 19, 25, 0.88) !important;
+}
+
+:root[data-theme="dark"] .bg-white {
+  background-color: #161B24 !important;
+  color: #EEF0F4;
+}
+
+:root[data-theme="dark"] .bg-\[\#F9F8F5\],
+:root[data-theme="dark"] .hover\:bg-\[\#F9F8F5\]:hover,
+:root[data-theme="dark"] .hover\:bg-\[\#F4F3EF\]:hover {
+  background-color: #1C222D !important;
+}
+
+:root[data-theme="dark"] .bg-\[\#EAE8E1\],
+:root[data-theme="dark"] .bg-\[\#EFECE5\] {
+  background-color: #202734 !important;
+}
+
+:root[data-theme="dark"] .border-\[\#E2DFD7\] {
+  border-color: #262E3C !important;
+}
+
+:root[data-theme="dark"] .divide-\[\#E2DFD7\] > :not(:first-child) {
+  border-color: #262E3C !important;
+}
+
+:root[data-theme="dark"] .text-\[\#0C0E12\] {
+  color: #F3F5F8 !important;
+}
+
+:root[data-theme="dark"] .text-\[\#434B56\] {
+  color: #C3CBD6 !important;
+}
+
+:root[data-theme="dark"] .text-\[\#68707C\] {
+  color: #8F99A8 !important;
+}
+
+:root[data-theme="dark"] .bg-\[\#0C0E12\] {
+  background-color: #F4F3EF !important;
+  color: #0C0E12 !important;
+}
+
+:root[data-theme="dark"] aside.bg-\[\#0C0E12\],
+:root[data-theme="dark"] .theme-keep-dark {
+  background-color: #0A0C10 !important;
+  color: #FFFFFF !important;
+}
+
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] textarea {
+  background-color: #12161E;
+  color: #F3F5F8;
+  border-color: #2C3545;
+}
+
+:root[data-theme="dark"] aside select {
+  background-color: #151921;
+  color: #FFFFFF;
+}
+
+/* Compact Enterprise Table Mode */
+:root[data-density="compact"] table {
+  font-size: 11.5px !important;
+}
+
+:root[data-density="compact"] table th,
+:root[data-density="compact"] table td {
+  padding-top: 0.42rem !important;
+  padding-bottom: 0.42rem !important;
+  padding-left: 0.7rem !important;
+  padding-right: 0.7rem !important;
+}
+
+:root[data-density="compact"] main {
+  padding-top: 1.15rem !important;
+  padding-bottom: 1.5rem !important;
 }
 
 /* Smooth subtle scrollbar for obsidian rail and main tables */
@@ -89,5 +179,6 @@ aside ::-webkit-scrollbar-thumb {
   }
   body {
     background: #FFFFFF !important;
+    color: #0C0E12 !important;
   }
 }

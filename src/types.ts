@@ -15,7 +15,8 @@ export type NavSection =
   | 'documents'
   | 'analytics'
   | 'exit_portal'
-  | 'settings';
+  | 'settings'
+  | 'support';
 
 export type SourcePlatform =
   | 'LinkedIn'
@@ -77,6 +78,8 @@ export interface CandidateRecord {
   footprintSources?: Array<{ url: string; title?: string }>;
   verificationStatus: 'unverified' | 'pending' | 'zkp_verified';
   smartOfferHash?: string;
+  offerSignedBy?: string;
+  offerSignedAt?: string;
   avatarUrl?: string;
   createdAt: string;
 }
@@ -180,6 +183,7 @@ export interface OrgSettingsState {
   orgName: string;
   blockchainEnabled: boolean;
   zkpEnabled: boolean;
+  aiProvider?: 'ollama' | 'gemini';
   preferredAiModel: string;
   payrollProvider: string;
   staleJobDaysThreshold: number;

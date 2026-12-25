@@ -1,13 +1,16 @@
-import { Calendar, CheckCircle2, ExternalLink, FileUp, Globe, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Calendar, CheckCircle2, Columns3, Database, Download, ExternalLink, FileText, FileUp, Globe, RefreshCw, Search, ShieldCheck, Upload } from 'lucide-react';
 import { useState } from 'react';
+import { downloadCsv, parseCsv } from '../lib/csv';
 import type {
   CandidateRecord,
   HumanDecision,
   JobRecord,
   OrgSettingsState,
   ResumeVaultItem,
+  SourcePlatform,
 } from '../types';
 import { AvatarImg } from './AvatarImg';
+import { OfferLetterModal } from './OfferLetterModal';
 
 interface CandidatesViewProps {
   jobs: JobRecord[];
@@ -31,6 +34,8 @@ interface CandidatesViewProps {
   }) => Promise<void>;
   onSendAssessmentLink: (candidate: CandidateRecord) => Promise<void>;
   onHireCandidate?: (candidate: CandidateRecord) => Promise<void>;
+  onAddCandidate?: (cand: Omit<CandidateRecord, 'id' | 'ownerId' | 'createdAt'>) => Promise<void>;
+  onLoadTestCandidates?: () => Promise<number>;
   onLogFeedback: (category: 'human_decision' | 'recruiter_feedback', message: string) => Promise<void>;
 }
 
@@ -50,10 +55,17 @@ export function CandidatesView({
   onAddResumeAndCandidate,
   onSendAssessmentLink,
   onHireCandidate,
+  onAddCandidate,
+  onLoadTestCandidates,
   onLogFeedback,
 }: CandidatesViewProps) {
   const [selectedJobId, setSelectedJobId] = useState<string>('all');
+  const [selectedDecision, setSelectedDecision] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedCandidateId, setSelectedCandidateId] = useState<string>(candidates[0]?.id ?? '');
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [showCompare, setShowCompare] = useState(false);
+  const [showOfferModal, setShowOfferModal] = useState(false);
   const [decisionNote, setDecisionNote] = useState('');
   const [selectedSlot, setSelectedSlot] = useState(INTERVIEW_SLOTS[0]);
   const [statusMessage, setStatusMessage] = useState('');
@@ -62,13 +74,92 @@ export function CandidatesView({
   const [uploadJobId, setUploadJobId] = useState(jobs[0]?.id ?? '');
   const [offerGenerating, setOfferGenerating] = useState(false);
 
+  const q = searchQuery.trim().toLowerCase();
   const filteredCandidates = candidates
     .filter((c) => selectedJobId === 'all' || c.targetJobId === selectedJobId)
+    .filter((c) => selectedDecision === 'all' || c.humanDecision === selectedDecision)
+    .filter(
+      (c) =>
+        !q ||
+        c.fullName.toLowerCase().includes(q) ||
+        c.headline.toLowerCase().includes(q) ||
+        c.location.toLowerCase().includes(q) ||
+        c.skills.some((s) => s.toLowerCase().includes(q))
+    )
     .slice()
     .sort((a, b) => b.matchScore - a.matchScore);
 
   const activeCandidate =
     filteredCandidates.find((c) => c.id === selectedCandidateId) ?? filteredCandidates[0] ?? null;
+
+  const comparedCandidates = candidates.filter((c) => compareIds.includes(c.id));
+
+  function toggleCompare(id: string) {
+    setCompareIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length >= 3) return [...prev.slice(1), id];
+      return [...prev, id];
+    });
+  }
+
+  function handleExportCsv() {
+    downloadCsv(
+      `humios-candidates-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['fullName', 'targetJobTitle', 'sourcePlatform', 'location', 'experienceYears', 'matchScore', 'humanDecision', 'verificationStatus', 'skills'],
+      filteredCandidates.map((c) => [
+        c.fullName,
+        c.targetJobTitle,
+        c.sourcePlatform,
+        c.location,
+        c.experienceYears,
+        c.matchScore,
+        c.humanDecision,
+        c.verificationStatus,
+        c.skills.join('; '),
+      ])
+    );
+    setStatusMessage(`Exported ${filteredCandidates.length} candidates to CSV.`);
+  }
+
+  async function handleImportCsv(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !onAddCandidate) return;
+    const text = await file.text();
+    const rows = parseCsv(text);
+    const defaultJob = jobs.find((j) => j.id === uploadJobId) ?? jobs[0];
+    let added = 0;
+    for (const row of rows) {
+      const fullName = row.fullname || row.name || '';
+      if (!fullName) continue;
+      const roleTitle = row.targetjobtitle || row.role || defaultJob?.title || 'Open Role';
+      const matchedJob = jobs.find((j) => j.title.toLowerCase() === roleTitle.toLowerCase()) ?? defaultJob;
+      const rawPlatform = (row.sourceplatform || row.source || 'Resume Upload') as SourcePlatform;
+      await onAddCandidate({
+        targetJobId: matchedJob?.id || 'job-general',
+        targetJobTitle: matchedJob?.title || roleTitle,
+        fullName,
+        headline: row.headline || `${roleTitle} candidate (CSV import)`,
+        sourcePlatform: rawPlatform,
+        location: row.location || 'Remote',
+        experienceYears: Number(row.experienceyears || row.experience) || 3,
+        matchScore: Math.min(100, Math.max(0, Number(row.matchscore || row.score) || 75)),
+        skills: (row.skills || '').split(/[;|,]/).map((s) => s.trim()).filter(Boolean),
+        awards: [],
+        projects: [],
+        experienceSummary: row.experiencesummary || 'Imported via humiOS CSV import.',
+        humanDecision: 'pending_review',
+        humanDecisionNote: '',
+        interviewSlot: '',
+        assessmentCompleted: false,
+        footprintSummary: 'Pending weekly public web footprint scan.',
+        footprintUpdatedAt: new Date().toISOString(),
+        verificationStatus: 'unverified',
+      });
+      added += 1;
+    }
+    setStatusMessage(added > 0 ? `Imported ${added} candidate(s) from CSV.` : 'No valid candidate rows found in CSV.');
+    e.target.value = '';
+  }
 
   const jobResumes = resumes.filter(
     (r) => selectedJobId === 'all' || r.jobId === selectedJobId
@@ -249,6 +340,34 @@ export function CandidatesView({
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {onLoadTestCandidates ? (
+            <button
+              type="button"
+              onClick={async () => {
+                const added = await onLoadTestCandidates();
+                setStatusMessage(added > 0 ? `Loaded ${added} imageless test candidates.` : 'All 15 test candidates are already loaded.');
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#0C0E12] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#F4F3EF] cursor-pointer whitespace-nowrap"
+            >
+              <Database className="w-3.5 h-3.5" />
+              Load 15 test
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#0C0E12] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#F4F3EF] cursor-pointer whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
+          </button>
+          {onAddCandidate ? (
+            <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#0C0E12] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#F4F3EF] cursor-pointer whitespace-nowrap">
+              <Upload className="w-3.5 h-3.5" />
+              Import CSV
+              <input type="file" accept=".csv,text/csv" className="hidden" onChange={handleImportCsv} />
+            </label>
+          ) : null}
           <select
             value={uploadJobId}
             onChange={(e) => setUploadJobId(e.target.value)}
@@ -305,45 +424,184 @@ export function CandidatesView({
             </button>
           ))}
         </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-[#68707C] absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search name, skill, city…"
+              className="pl-8 pr-3 py-1.5 text-xs border border-[#E2DFD7] rounded-md bg-white w-48"
+            />
+          </div>
+          <select
+            value={selectedDecision}
+            onChange={(e) => setSelectedDecision(e.target.value)}
+            aria-label="Filter by decision status"
+            className="px-2.5 py-1.5 text-xs border border-[#E2DFD7] rounded-md bg-white"
+          >
+            <option value="all">All decisions</option>
+            <option value="pending_review">Pending review</option>
+            <option value="shortlisted">Shortlisted</option>
+            <option value="interview_scheduled">Interview scheduled</option>
+            <option value="offer_extended">Offer extended</option>
+            <option value="on_hold">On hold</option>
+            <option value="rejected">Rejected</option>
+          </select>
+          <button
+            type="button"
+            disabled={compareIds.length < 2}
+            onClick={() => setShowCompare((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border cursor-pointer disabled:opacity-45 ${
+              showCompare
+                ? 'bg-[#0C0E12] text-white border-[#0C0E12]'
+                : 'bg-white text-[#0C0E12] border-[#E2DFD7] hover:bg-[#F4F3EF]'
+            }`}
+          >
+            <Columns3 className="w-3.5 h-3.5" />
+            Compare ({compareIds.length}/3)
+          </button>
+        </div>
       </div>
 
+      {showCompare && comparedCandidates.length >= 2 ? (
+        <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] overflow-x-auto">
+          <div className="px-5 py-3 border-b border-[#E2DFD7] flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-[#0C0E12]">
+              Side-by-side candidate comparison ({comparedCandidates.length})
+            </h2>
+            <button
+              type="button"
+              onClick={() => {
+                setCompareIds([]);
+                setShowCompare(false);
+              }}
+              className="text-xs text-[#68707C] hover:text-[#0C0E12] cursor-pointer"
+            >
+              Clear selection
+            </button>
+          </div>
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-b border-[#E2DFD7] text-left">
+                <th className="px-5 py-3 font-medium text-[#68707C] w-36">Metric</th>
+                {comparedCandidates.map((c) => (
+                  <th key={c.id} className="px-4 py-3 font-semibold text-[#0C0E12]">
+                    {c.fullName}
+                    <div className="font-normal text-[11px] text-[#68707C]">{c.targetJobTitle}</div>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E2DFD7]">
+              <tr>
+                <td className="px-5 py-2.5 text-[#68707C]">Advisory match</td>
+                {comparedCandidates.map((c) => (
+                  <td key={c.id} className="px-4 py-2.5 font-mono font-semibold text-[#0C0E12]">{c.matchScore}%</td>
+                ))}
+              </tr>
+              <tr>
+                <td className="px-5 py-2.5 text-[#68707C]">Experience</td>
+                {comparedCandidates.map((c) => (
+                  <td key={c.id} className="px-4 py-2.5 font-mono text-[#0C0E12]">{c.experienceYears} yrs</td>
+                ))}
+              </tr>
+              <tr>
+                <td className="px-5 py-2.5 text-[#68707C]">Assessment</td>
+                {comparedCandidates.map((c) => (
+                  <td key={c.id} className="px-4 py-2.5 font-mono text-[#0C0E12]">
+                    {c.assessmentScore != null ? `${c.assessmentScore}%` : c.assessmentCompleted ? 'Completed' : 'Pending'}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="px-5 py-2.5 text-[#68707C]">Verification</td>
+                {comparedCandidates.map((c) => (
+                  <td key={c.id} className="px-4 py-2.5 uppercase text-[11px] font-medium text-[#0E6245]">
+                    {c.verificationStatus}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="px-5 py-2.5 text-[#68707C]">Decision</td>
+                {comparedCandidates.map((c) => (
+                  <td key={c.id} className="px-4 py-2.5 capitalize text-[#0C0E12]">
+                    {c.humanDecision.replace(/_/g, ' ')}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="px-5 py-2.5 text-[#68707C]">Skills</td>
+                {comparedCandidates.map((c) => (
+                  <td key={c.id} className="px-4 py-2.5 text-[#434B56]">{c.skills.join(', ')}</td>
+                ))}
+              </tr>
+              <tr>
+                <td className="px-5 py-2.5 text-[#68707C]">Awards</td>
+                {comparedCandidates.map((c) => (
+                  <td key={c.id} className="px-4 py-2.5 text-[#434B56]">{c.awards.join(' · ') || '—'}</td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-5 bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] divide-y divide-[#E2DFD7]">
+        <div className="lg:col-span-5 bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] divide-y divide-[#E2DFD7] max-h-[760px] overflow-y-auto">
           {filteredCandidates.map((cand) => {
             const selected = activeCandidate?.id === cand.id;
+            const checked = compareIds.includes(cand.id);
             return (
-              <button
+              <div
                 key={cand.id}
-                type="button"
-                onClick={() => {
-                  setSelectedCandidateId(cand.id);
-                  setStatusMessage('');
-                }}
-                className={`w-full text-left px-4 py-4 flex items-start justify-between gap-3 transition-colors cursor-pointer ${
+                className={`px-4 py-3.5 flex items-start gap-2.5 transition-colors ${
                   selected ? 'bg-[#EFECE5]' : 'hover:bg-[#F9F8F5]'
                 }`}
               >
-                <div className="flex items-start gap-3 min-w-0">
-                  <AvatarImg src={cand.avatarUrl} name={cand.fullName} sizeClass="w-10 h-10" />
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[#0C0E12] truncate">{cand.fullName}</div>
-                    <div className="text-xs text-[#434B56] truncate">{cand.headline}</div>
-                    <div className="mt-1 text-xs text-[#68707C]">
-                      {cand.sourcePlatform} · {cand.experienceYears} yrs · {cand.location}
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${cand.fullName} to compare`}
+                  checked={checked}
+                  onChange={() => toggleCompare(cand.id)}
+                  className="mt-2.5 accent-[#0C0E12] cursor-pointer shrink-0"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCandidateId(cand.id);
+                    setStatusMessage('');
+                  }}
+                  className="flex-1 min-w-0 text-left flex items-start justify-between gap-3 cursor-pointer"
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <AvatarImg src={cand.avatarUrl} name={cand.fullName} sizeClass="w-10 h-10" />
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-[#0C0E12] truncate">{cand.fullName}</div>
+                      <div className="text-xs text-[#434B56] truncate">{cand.headline}</div>
+                      <div className="mt-1 text-xs text-[#68707C]">
+                        {cand.sourcePlatform} · {cand.experienceYears} yrs · {cand.location}
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div className="text-right shrink-0">
-                  <div className="font-mono text-sm font-semibold tabular-nums text-[#0C0E12]">
-                    {cand.matchScore}%
+                  <div className="text-right shrink-0">
+                    <div className="font-mono text-sm font-semibold tabular-nums text-[#0C0E12]">
+                      {cand.matchScore}%
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[#68707C] capitalize">
+                      {cand.humanDecision.replace(/_/g, ' ')}
+                    </div>
                   </div>
-                  <div className="mt-0.5 text-[11px] text-[#68707C] capitalize">
-                    {cand.humanDecision.replace(/_/g, ' ')}
-                  </div>
-                </div>
-              </button>
+                </button>
+              </div>
             );
           })}
+          {filteredCandidates.length === 0 ? (
+            <div className="p-6 text-xs text-[#68707C] text-center">
+              No candidates match the current filters.
+            </div>
+          ) : null}
         </div>
 
         <div className="lg:col-span-7 bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-6 space-y-6">
@@ -510,10 +768,19 @@ export function CandidatesView({
                         Mark hired &amp; onboard
                       </button>
                     ) : null}
+                    <button
+                      type="button"
+                      onClick={() => setShowOfferModal(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#0C0E12] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#F4F3EF] cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      Preview / print offer
+                    </button>
                   </div>
                   {activeCandidate.smartOfferHash ? (
                     <p className="text-[11px] font-mono text-[#68707C] truncate">
                       Offer hash: {activeCandidate.smartOfferHash}
+                      {activeCandidate.offerSignedBy ? ` · Signed by ${activeCandidate.offerSignedBy}` : ''}
                     </p>
                   ) : null}
                 </div>
@@ -595,6 +862,24 @@ export function CandidatesView({
           </tbody>
         </table>
       </div>
+      {showOfferModal && activeCandidate ? (
+        <OfferLetterModal
+          candidate={activeCandidate}
+          orgName={orgSettings.orgName}
+          allowSign={!activeCandidate.offerSignedBy}
+          onClose={() => setShowOfferModal(false)}
+          onSignOffer={async (signatureName, signedHash) => {
+            await onUpdateCandidate(activeCandidate.id, {
+              humanDecision: 'offer_extended',
+              smartOfferHash: signedHash,
+              offerSignedBy: signatureName,
+              offerSignedAt: new Date().toISOString(),
+            });
+            await onLogFeedback('human_decision', `Offer letter countersigned by ${signatureName}.`);
+            setStatusMessage(`Offer letter signed by ${signatureName}.`);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

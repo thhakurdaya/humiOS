@@ -1,4 +1,4 @@
-export type Persona = 'hr' | 'candidate' | 'leadership' | 'ai_agents';
+export type Persona = 'hr' | 'candidate' | 'employee' | 'leadership' | 'ai_agents';
 
 export type NavSection =
   | 'overview'
@@ -8,6 +8,7 @@ export type NavSection =
   | 'ai_assistant'
   | 'candidate_portal'
   | 'lifecycle'
+  | 'trainings'
   | 'attendance'
   | 'payroll'
   | 'appraisals'
@@ -191,4 +192,48 @@ export interface AuditFeedbackItem {
   category: 'recruiter_feedback' | 'human_decision' | 'verification_note' | 'ai_prompt';
   message: string;
   createdAt: string;
+}
+
+export type TrainingProvider =
+  | 'Upload'
+  | 'Udemy'
+  | 'Coursera'
+  | 'LinkedIn Learning'
+  | 'YouTube'
+  | 'Custom LMS';
+
+export interface TrainingCourse {
+  id: string;
+  ownerId: string;
+  title: string;
+  description: string;
+  provider: TrainingProvider;
+  category: string;
+  durationMinutes: number;
+  mandatory: boolean;
+  dueDate?: string;
+  department: string;
+  externalUrl?: string;
+  videoUrl?: string;
+  fileName?: string;
+  createdAt: string;
+}
+
+export interface TrainingCompletion {
+  id: string;
+  ownerId: string;
+  trainingId: string;
+  employeeName: string;
+  completedAt: string;
+}
+
+export interface MandatoryTask {
+  id: string;
+  ownerId: string;
+  title: string;
+  category: 'Compliance' | 'IT & Security' | 'Payroll & Tax' | 'Culture';
+  description: string;
+  dueDate: string;
+  completed: boolean;
+  completedBy?: string;
 }

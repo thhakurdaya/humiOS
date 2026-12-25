@@ -5,6 +5,7 @@ import type { CandidateRecord, JobRecord, OrgSettingsState } from '../types';
 interface CandidatePortalViewProps {
   jobs: JobRecord[];
   orgSettings: OrgSettingsState;
+  selectedRoleHint?: string;
   onSubmitApplication: (cand: Omit<CandidateRecord, 'id' | 'ownerId' | 'createdAt'>) => Promise<void>;
   onSaveVerificationCommitment: (payload: {
     corporateEmail: string;
@@ -22,6 +23,7 @@ interface Msg {
 export function CandidatePortalView({
   jobs,
   orgSettings,
+  selectedRoleHint,
   onSubmitApplication,
   onSaveVerificationCommitment,
 }: CandidatePortalViewProps) {
@@ -29,7 +31,9 @@ export function CandidatePortalView({
   const [messages, setMessages] = useState<Msg[]>([
     {
       role: 'assistant',
-      text: 'Welcome to Korsa. Tell me which role interests you, your years of experience, and your top skills — I will structure your application for human review. No AI auto-rejections ever happen here.',
+      text: selectedRoleHint
+        ? `Welcome to humiOS. I see you're interested in ${selectedRoleHint}. Share your name, years of experience, and core skills — I'll prepare your application for human review.`
+        : 'Welcome to humiOS. Tell me which role interests you, your years of experience, and your top skills — I will structure your application for human review. No AI auto-rejections ever happen here.',
     },
   ]);
   const [input, setInput] = useState('');
@@ -101,7 +105,7 @@ export function CandidatePortalView({
       skills: Array.isArray(extracted.skills) ? extracted.skills.map(String).slice(0, 12) : [],
       awards: [],
       projects: [],
-      experienceSummary: String(extracted.experienceSummary || 'Submitted via Korsa conversational AI apply portal.'),
+      experienceSummary: String(extracted.experienceSummary || 'Submitted via humiOS conversational AI apply portal.'),
       humanDecision: 'pending_review',
       humanDecisionNote: '',
       interviewSlot: '',
@@ -153,26 +157,49 @@ export function CandidatePortalView({
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-[#E4E7EC] pb-5">
-        <p className="text-xs text-[#667085] mb-1">
+      <div className="border-b border-[#E2DFD7] pb-5">
+        <p className="text-xs text-[#68707C] mb-1">
           Conversational AI application · Zero-knowledge privacy verification
         </p>
-        <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111827]">
+        <h1 className="font-display text-[32px] font-medium tracking-tight text-[#0C0E12]">
           Candidate apply &amp; privacy portal
         </h1>
       </div>
 
       {submittedNotice ? (
-        <div className="px-4 py-3 text-xs text-[#15803D] bg-white border border-[#15803D]/30 rounded-md">
+        <div className="px-4 py-3 text-xs text-[#0E6245] bg-white border border-[#0E6245]/30 rounded-md">
           {submittedNotice}
         </div>
       ) : null}
 
+      {activeJobs.length > 0 ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {activeJobs.slice(0, 3).map((job) => (
+            <button
+              key={job.id}
+              type="button"
+              onClick={() =>
+                setInput(`I'd like to apply for ${job.title} (${job.location}). My experience and skills are: `)
+              }
+              className="text-left p-4 bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] hover:border-[#0C0E12]/50 transition-colors cursor-pointer"
+            >
+              <div className="text-sm font-semibold text-[#0C0E12] truncate">{job.title}</div>
+              <div className="text-xs text-[#68707C] mt-0.5 truncate">
+                {job.department} · {job.location} · {job.employmentType}
+              </div>
+              <div className="text-[11px] font-medium text-[#0C0E12] mt-2">
+                {job.salaryRange || 'Apply via chat'}
+              </div>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-7 bg-white border border-[#E4E7EC] rounded-lg flex flex-col h-[500px]">
-          <div className="px-5 py-3.5 border-b border-[#E4E7EC] flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[#111827]">Apply via AI chat</h2>
-            <span className="text-xs text-[#667085]">{activeJobs.length} open roles</span>
+        <div className="lg:col-span-7 bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] flex flex-col h-[500px]">
+          <div className="px-5 py-3.5 border-b border-[#E2DFD7] flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-[#0C0E12]">Apply via AI chat</h2>
+            <span className="text-xs text-[#68707C]">{activeJobs.length} open roles</span>
           </div>
           <div className="flex-1 overflow-y-auto p-5 space-y-3">
             {messages.map((m, idx) => (
@@ -180,8 +207,8 @@ export function CandidatePortalView({
                 <div
                   className={`max-w-[85%] rounded-lg px-4 py-2.5 text-sm leading-relaxed ${
                     m.role === 'user'
-                      ? 'bg-[#0F4C81] text-white'
-                      : 'bg-[#F7F8FA] text-[#111827] border border-[#E4E7EC]'
+                      ? 'bg-[#0C0E12] text-white'
+                      : 'bg-[#F4F3EF] text-[#0C0E12] border border-[#E2DFD7]'
                   }`}
                 >
                   {m.text}
@@ -190,31 +217,31 @@ export function CandidatePortalView({
             ))}
           </div>
           {extracted && extracted.fullName ? (
-            <div className="mx-4 mb-3 p-3 bg-[#F0F5FA] border border-[#0F4C81]/20 rounded-md flex items-center justify-between gap-3">
-              <div className="text-xs text-[#111827] min-w-0">
+            <div className="mx-4 mb-3 p-3 bg-[#EFECE5] border border-[#0C0E12]/20 rounded-md flex items-center justify-between gap-3">
+              <div className="text-xs text-[#0C0E12] min-w-0">
                 Ready to submit: <strong>{String(extracted.fullName)}</strong> for{' '}
                 {String(extracted.targetJobTitle || 'Open Role')}
               </div>
               <button
                 type="button"
                 onClick={handleConfirmSubmit}
-                className="px-3 py-1.5 text-xs font-medium text-white bg-[#0F4C81] rounded-md hover:bg-[#0B3A63] whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-3 py-1.5 text-xs font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Submit application
               </button>
             </div>
           ) : null}
-          <form onSubmit={sendChat} className="border-t border-[#E4E7EC] p-4 flex items-center gap-2">
+          <form onSubmit={sendChat} className="border-t border-[#E2DFD7] p-4 flex items-center gap-2">
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="e.g. I'm Priya, applying for Staff Platform Engineer with 8 years in Go and Kubernetes..."
-              className="flex-1 min-w-0 px-3.5 py-2 text-sm border border-[#E4E7EC] rounded-md"
+              className="flex-1 min-w-0 px-3.5 py-2 text-sm border border-[#E2DFD7] rounded-md"
             />
             <button
               type="submit"
               disabled={sending}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#0F4C81] rounded-md hover:bg-[#0B3A63] disabled:opacity-60 cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] disabled:opacity-60 cursor-pointer shrink-0"
             >
               <Send className="w-4 h-4" />
               {sending ? 'Sending...' : 'Send'}
@@ -222,72 +249,72 @@ export function CandidatePortalView({
           </form>
         </div>
 
-        <form onSubmit={handleVerifyIdentity} className="lg:col-span-5 bg-white border border-[#E4E7EC] rounded-lg p-6 space-y-4">
+        <form onSubmit={handleVerifyIdentity} className="lg:col-span-5 bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-6 space-y-4">
           <div className="flex items-center gap-2">
-            <Lock className="w-4 h-4 text-[#0F4C81]" />
-            <h2 className="text-sm font-semibold text-[#111827]">
+            <Lock className="w-4 h-4 text-[#0C0E12]" />
+            <h2 className="text-sm font-semibold text-[#0C0E12]">
               Identity &amp; ZKP verification
             </h2>
           </div>
-          <p className="text-xs text-[#475467] leading-relaxed">
+          <p className="text-xs text-[#434B56] leading-relaxed">
             Raw government ID numbers are never stored in plain text. Your input is converted into a salted SHA-256 zero-knowledge commitment proof{orgSettings.blockchainEnabled ? ' and optionally anchored to the integrity ledger.' : '.'}
           </p>
           <label className="block">
-            <span className="text-xs font-medium text-[#475467]">Corporate email ID</span>
+            <span className="text-xs font-medium text-[#434B56]">Corporate email ID</span>
             <input
               type="email"
               required
               value={corporateEmail}
               onChange={(e) => setCorporateEmail(e.target.value)}
               placeholder="name@company.com"
-              className="mt-1 w-full px-3 py-2 text-sm border border-[#E4E7EC] rounded-md"
+              className="mt-1 w-full px-3 py-2 text-sm border border-[#E2DFD7] rounded-md"
             />
           </label>
           <label className="block">
-            <span className="text-xs font-medium text-[#475467]">Personal email ID (for 1-year post-exit access)</span>
+            <span className="text-xs font-medium text-[#434B56]">Personal email ID (for 1-year post-exit access)</span>
             <input
               type="email"
               value={personalEmail}
               onChange={(e) => setPersonalEmail(e.target.value)}
               placeholder="personal@email.com"
-              className="mt-1 w-full px-3 py-2 text-sm border border-[#E4E7EC] rounded-md"
+              className="mt-1 w-full px-3 py-2 text-sm border border-[#E2DFD7] rounded-md"
             />
           </label>
           <label className="block">
-            <span className="text-xs font-medium text-[#475467]">Government ID reference (hashed immediately)</span>
+            <span className="text-xs font-medium text-[#434B56]">Government ID reference (hashed immediately)</span>
             <input
               type="password"
               required
               value={govIdInput}
               onChange={(e) => setGovIdInput(e.target.value)}
               placeholder="Enter ID reference to generate proof"
-              className="mt-1 w-full px-3 py-2 text-sm border border-[#E4E7EC] rounded-md"
+              className="mt-1 w-full px-3 py-2 text-sm border border-[#E2DFD7] rounded-md"
             />
           </label>
           <button
             type="submit"
             disabled={verifying}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#0F4C81] rounded-md hover:bg-[#0B3A63] disabled:opacity-60 cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] disabled:opacity-60 cursor-pointer"
           >
             <ShieldCheck className="w-4 h-4" />
             {verifying ? 'Generating proof...' : 'Generate ZKP proof'}
           </button>
 
           {zkpReceipt ? (
-            <div className="pt-3 border-t border-[#E4E7EC] space-y-2 text-[11px]">
-              <div className="font-semibold text-[#15803D]">Zero-knowledge commitment stored</div>
+            <div className="pt-3 border-t border-[#E2DFD7] space-y-2 text-[11px]">
+              <div className="font-semibold text-[#0E6245]">Zero-knowledge commitment stored</div>
               <div>
-                <span className="text-[#667085]">ID Commitment:</span>{' '}
-                <span className="font-mono break-all text-[#111827]">{zkpReceipt.govIdCommitment}</span>
+                <span className="text-[#68707C]">ID Commitment:</span>{' '}
+                <span className="font-mono break-all text-[#0C0E12]">{zkpReceipt.govIdCommitment}</span>
               </div>
               <div>
-                <span className="text-[#667085]">ZKP Proof:</span>{' '}
-                <span className="font-mono break-all text-[#111827]">{zkpReceipt.zkpProofHash}</span>
+                <span className="text-[#68707C]">ZKP Proof:</span>{' '}
+                <span className="font-mono break-all text-[#0C0E12]">{zkpReceipt.zkpProofHash}</span>
               </div>
               {zkpReceipt.txReference ? (
                 <div>
-                  <span className="text-[#667085]">Chain Reference:</span>{' '}
-                  <span className="font-mono break-all text-[#0F4C81]">{zkpReceipt.txReference}</span>
+                  <span className="text-[#68707C]">Chain Reference:</span>{' '}
+                  <span className="font-mono break-all text-[#0C0E12]">{zkpReceipt.txReference}</span>
                 </div>
               ) : null}
             </div>

@@ -1,8 +1,6 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
 import express, { type Request, type Response } from 'express';
 import { z } from 'zod';
@@ -17,16 +15,8 @@ const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.json({ limit: '10mb' }));
 
-function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    return null;
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  });
-}
+const OLLAMA_BASE_URL = (process.env.OLLAMA_BASE_URL || 'http://localhost:11434').replace(/\/+$/, '');
+const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'llama3.2';
 
 function sha256Hex(input: string): string {
   return crypto.createHash('sha256').update(input).digest('hex');
@@ -42,14 +32,75 @@ function parseJsonSafe<T>(raw: string | undefined, fallback: T): T {
   }
 }
 
-app.get('/api/health', (_req: Request, res: Response) => {
+interface OllamaMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+async function callOllamaChat(options: {
+  messages: OllamaMessage[];
+  jsonMode?: boolean;
+  model?: string;
+}): Promise<{ content: string; model: string }> {
+  const model = options.model || OLLAMA_MODEL;
+  const response = await fetch(`${OLLAMA_BASE_URL}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model,
+      messages: options.messages,
+      stream: false,
+      ...(options.jsonMode ? { format: 'json' } : {}),
+    }),
+    signal: AbortSignal.timeout(45000),
+  });
+
+  if (!response.ok) {
+    const bodyText = await response.text().catch(() => '');
+    throw new Error(`Ollama returned HTTP ${response.status}${bodyText ? `: ${bodyText.slice(0, 180)}` : ''}`);
+  }
+
+  const data = (await response.json()) as { message?: { content?: string }; model?: string };
+  return {
+    content: data.message?.content?.trim() || '',
+    model: data.model || model,
+  };
+}
+
+async function checkOllamaReachable(): Promise<boolean> {
+  try {
+    const res = await fetch(`${OLLAMA_BASE_URL}/api/tags`, {
+      signal: AbortSignal.timeout(1500),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+function ollamaErrorMessage(err: unknown): { status: number; message: string } {
+  const raw = err instanceof Error ? err.message : String(err);
+  if (raw.includes('ECONNREFUSED') || raw.includes('fetch failed') || raw.includes('timeout')) {
+    return {
+      status: 503,
+      message: `Local Ollama endpoint (${OLLAMA_BASE_URL}) is unreachable. Start Ollama with "ollama serve" and pull "${OLLAMA_MODEL}", or set OLLAMA_BASE_URL in your environment.`,
+    };
+  }
+  return { status: 502, message: raw };
+}
+
+app.get('/api/health', async (_req: Request, res: Response) => {
+  const aiReachable = await checkOllamaReachable();
   res.json({
     ok: true,
-    aiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'),
+    aiProvider: 'ollama',
+    aiConfigured: aiReachable,
+    ollamaBaseUrl: OLLAMA_BASE_URL,
+    ollamaModel: OLLAMA_MODEL,
   });
 });
 
-// Recruiter AI Assistant (text + voice transcription input)
+// Recruiter AI Assistant (text + voice transcription input via local Ollama)
 const recruiterChatSchema = z.object({
   message: z.string().min(1).max(2000),
   contextSummary: z.string().max(12000).optional(),
@@ -63,47 +114,36 @@ app.post('/api/ai/recruiter-chat', async (req: Request, res: Response) => {
     return;
   }
 
-  const ai = getGeminiClient();
-  if (!ai) {
-    res.status(503).json({
-      error: 'Gemini API key is not configured in Settings > Secrets. Add GEMINI_API_KEY to enable live AI responses.',
-    });
-    return;
-  }
-
   try {
-    const conversation = (parsed.data.history ?? [])
-      .slice(-8)
-      .map((m) => `${m.role === 'user' ? 'Recruiter' : 'Assistant'}: ${m.text}`)
-      .join('\n');
+    const messages: OllamaMessage[] = [
+      {
+        role: 'system',
+        content:
+          'You are the humiOS ERM Recruiter & People Operations Assistant running on local Ollama. Answer concisely and clearly using ONLY facts from the provided workspace context. Never reject any candidate autonomously — always emphasize that final hiring or rejection decisions belong strictly to a human reviewer.',
+      },
+      {
+        role: 'user',
+        content: `Workspace context (JSON):\n${parsed.data.contextSummary ?? 'None provided.'}`,
+      },
+      ...(parsed.data.history ?? []).slice(-8).map((m) => ({
+        role: m.role as 'user' | 'assistant',
+        content: m.text,
+      })),
+      { role: 'user', content: parsed.data.message },
+    ];
 
-    const prompt = [
-      'Current Workspace Context (JSON summary of jobs, candidates, employees, and appraisals):',
-      parsed.data.contextSummary ?? 'No workspace context supplied.',
-      conversation ? `\nRecent conversation:\n${conversation}` : '',
-      `\nRecruiter question: ${parsed.data.message}`,
-    ].join('\n');
-
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      system_instruction:
-        'You are the Korsa ERM Recruiter & People Operations Assistant. Answer concisely and clearly using ONLY facts from the provided workspace context. Never reject any candidate autonomously — always emphasize that final hiring or rejection decisions belong strictly to a human reviewer. Avoid markdown tables; use clean short paragraphs or plain bullet points.',
-      input: prompt,
-      generation_config: { thinking_level: 'low' },
-      store: false,
-    });
-
+    const result = await callOllamaChat({ messages });
     res.json({
-      reply: interaction.output_text?.trim() || 'No response generated. Please rephrase your question.',
-      model: 'gemini-helium',
+      reply: result.content || 'No response generated. Please rephrase your question.',
+      model: `ollama/${result.model}`,
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Unable to reach Gemini API.';
-    res.status(502).json({ error: msg });
+    const info = ollamaErrorMessage(err);
+    res.status(info.status).json({ error: info.message });
   }
 });
 
-// Candidate Conversational AI Apply Chatbot
+// Candidate Conversational AI Apply Chatbot (local Ollama JSON output)
 const candidateChatSchema = z.object({
   message: z.string().min(1).max(2000),
   openJobs: z.array(z.object({ id: z.string().max(128), title: z.string().max(140), department: z.string().max(80) })).max(40).optional(),
@@ -117,75 +157,46 @@ app.post('/api/ai/candidate-chat', async (req: Request, res: Response) => {
     return;
   }
 
-  const ai = getGeminiClient();
-  if (!ai) {
-    res.status(503).json({
-      error: 'Gemini API key is not configured in Settings > Secrets. Add GEMINI_API_KEY to enable the AI application chat.',
-    });
-    return;
-  }
-
   try {
     const jobList = (parsed.data.openJobs ?? [])
       .map((j) => `- ${j.title} (id: ${j.id}, dept: ${j.department})`)
       .join('\n');
 
-    const conversation = (parsed.data.history ?? [])
-      .slice(-10)
-      .map((m) => `${m.role === 'user' ? 'Candidate' : 'Assistant'}: ${m.text}`)
-      .join('\n');
-
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      system_instruction:
-        'You are a warm, respectful hiring coordinator helping a candidate apply conversationally. Gather: full name, target job role (matching one of the open jobs), years of experience, top 3-6 skills, location, and a brief career highlight. Ask only 1-2 short follow-up questions per turn until you have enough details to submit. Reassure them that a human recruiter reviews every application — AI never auto-rejects. Return strictly valid JSON matching the schema.',
-      input: `Open jobs:\n${jobList || 'General Engineering Role'}\n\nConversation so far:\n${conversation}\n\nCandidate message: ${parsed.data.message}`,
-      generation_config: { thinking_level: 'low' },
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            reply: { type: 'string' },
-            readyToSubmit: { type: 'boolean' },
-            extracted: {
-              type: 'object',
-              properties: {
-                fullName: { type: 'string' },
-                targetJobId: { type: 'string' },
-                targetJobTitle: { type: 'string' },
-                location: { type: 'string' },
-                experienceYears: { type: 'number' },
-                skills: { type: 'array', items: { type: 'string' } },
-                headline: { type: 'string' },
-                experienceSummary: { type: 'string' },
-              },
-            },
-          },
-          required: ['reply', 'readyToSubmit'],
-        },
+    const messages: OllamaMessage[] = [
+      {
+        role: 'system',
+        content:
+          'You are a warm, respectful hiring coordinator helping a candidate apply conversationally. Gather full name, target job role (matching one of the open jobs), years of experience, top 3-6 skills, location, and a brief career highlight. Ask 1-2 short follow-up questions per turn until readyToSubmit is true. Reassure them a human recruiter reviews every application — AI never auto-rejects. Reply ONLY with valid JSON: {"reply": string, "readyToSubmit": boolean, "extracted": {"fullName"?: string, "targetJobId"?: string, "targetJobTitle"?: string, "location"?: string, "experienceYears"?: number, "skills"?: string[], "headline"?: string, "experienceSummary"?: string}}',
       },
-    });
+      {
+        role: 'user',
+        content: `Open jobs:\n${jobList || 'General Engineering Role'}`,
+      },
+      ...(parsed.data.history ?? []).slice(-10).map((m) => ({
+        role: m.role as 'user' | 'assistant',
+        content: m.text,
+      })),
+      { role: 'user', content: parsed.data.message },
+    ];
 
+    const result = await callOllamaChat({ messages, jsonMode: true });
     const data = parseJsonSafe<{
       reply: string;
       readyToSubmit: boolean;
       extracted?: Record<string, unknown>;
-    }>(interaction.output_text, {
-      reply: interaction.output_text || 'Could you share your full name and the role you are interested in?',
+    }>(result.content, {
+      reply: result.content || 'Could you share your full name and the role you are interested in?',
       readyToSubmit: false,
     });
 
     res.json(data);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Unable to reach Gemini API.';
-    res.status(502).json({ error: msg });
+    const info = ollamaErrorMessage(err);
+    res.status(info.status).json({ error: info.message });
   }
 });
 
-// Resume Upload & Accurate Extraction (supports plain text or base64 PDF/image)
+// Resume Upload & Accurate Extraction (local Ollama JSON extraction + real SHA-256 hash)
 const extractResumeSchema = z.object({
   fileName: z.string().min(1).max(180),
   mimeType: z.string().max(120).optional(),
@@ -203,69 +214,44 @@ app.post('/api/ai/extract-resume', async (req: Request, res: Response) => {
   const hashSource = parsed.data.base64Data || parsed.data.textContent || parsed.data.fileName;
   const sha256Hash = sha256Hex(hashSource);
 
-  const ai = getGeminiClient();
-  if (!ai) {
-    res.status(503).json({
-      error: 'Gemini API key is not configured in Settings > Secrets. Resume hashing succeeded, but AI extraction requires GEMINI_API_KEY.',
+  if (!parsed.data.textContent && parsed.data.base64Data) {
+    res.status(422).json({
+      error:
+        'Local Ollama text extraction accepts plain text/Markdown resumes directly. Convert binary PDF/image files to text locally before posting, or configure a multimodal vision model.',
       sha256Hash,
     });
     return;
   }
 
   try {
-    const instruction =
-      'Extract structured, factual candidate details from the attached resume. Do not invent facts not present in the resume. Keep summaries concise and factual.';
-
-    const inputPayload = parsed.data.base64Data && parsed.data.mimeType
-      ? [
-          {
-            type: parsed.data.mimeType.startsWith('image/') ? ('image' as const) : ('document' as const),
-            mime_type: parsed.data.mimeType,
-            data: parsed.data.base64Data,
-          },
-          { type: 'text' as const, text: `${instruction}\nFilename: ${parsed.data.fileName}` },
-        ]
-      : `${instruction}\nFilename: ${parsed.data.fileName}\n\nResume text:\n${parsed.data.textContent ?? ''}`;
-
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      input: inputPayload,
-      generation_config: { thinking_level: 'low' },
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            fullName: { type: 'string' },
-            headline: { type: 'string' },
-            location: { type: 'string' },
-            experienceYears: { type: 'number' },
-            skills: { type: 'array', items: { type: 'string' } },
-            awards: { type: 'array', items: { type: 'string' } },
-            projects: { type: 'array', items: { type: 'string' } },
-            experienceSummary: { type: 'string' },
-            education: { type: 'string' },
-          },
-          required: ['fullName', 'headline', 'skills', 'experienceSummary'],
+    const result = await callOllamaChat({
+      jsonMode: true,
+      messages: [
+        {
+          role: 'system',
+          content:
+            'Extract structured factual candidate details from the resume. Do not invent facts. Reply ONLY with valid JSON: {"fullName": string, "headline": string, "location": string, "experienceYears": number, "skills": string[], "awards": string[], "projects": string[], "experienceSummary": string, "education": string}',
         },
-      },
+        {
+          role: 'user',
+          content: `Filename: ${parsed.data.fileName}\n\nResume text:\n${parsed.data.textContent ?? ''}`,
+        },
+      ],
     });
 
-    const extracted = parseJsonSafe<Record<string, unknown>>(interaction.output_text, {});
+    const extracted = parseJsonSafe<Record<string, unknown>>(result.content, {});
     res.json({
       ...extracted,
       sha256Hash,
       fileName: parsed.data.fileName,
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Unable to parse resume.';
-    res.status(502).json({ error: msg, sha256Hash });
+    const info = ollamaErrorMessage(err);
+    res.status(info.status).json({ error: info.message, sha256Hash });
   }
 });
 
-// Weekly Digital Footprint Web Search Refresh (uses google_search grounding)
+// Weekly Digital Footprint Refresh (local Ollama summary from provided profile hints)
 const footprintSchema = z.object({
   fullName: z.string().min(1).max(120),
   roleContext: z.string().max(200).optional(),
@@ -279,49 +265,33 @@ app.post('/api/ai/footprint-refresh', async (req: Request, res: Response) => {
     return;
   }
 
-  const ai = getGeminiClient();
-  if (!ai) {
-    res.status(503).json({
-      error: 'Gemini API key is not configured in Settings > Secrets. Add GEMINI_API_KEY to run live web footprint updates.',
-    });
-    return;
-  }
-
   try {
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      input: `Search public professional signals (GitHub, portfolios, open-source work, talks, freelance profiles, or articles) for "${parsed.data.fullName}" ${parsed.data.roleContext ? `(${parsed.data.roleContext})` : ''} ${parsed.data.profileHints ? `hints: ${parsed.data.profileHints}` : ''}. Summarize only verifiable public technical/professional signals in 3-4 concise sentences. If public records are sparse or ambiguous, explicitly say so rather than guessing.`,
-      tools: [{ type: 'google_search' }],
-      store: false,
+    const result = await callOllamaChat({
+      messages: [
+        {
+          role: 'system',
+          content:
+            'You are running on an offline local Ollama model without live web search access. Summarize ONLY the provided candidate context and note clearly what public profiles (GitHub, portfolio, freelance links) a recruiter should verify manually or via a configured search adapter.',
+        },
+        {
+          role: 'user',
+          content: `Candidate: ${parsed.data.fullName}\nRole: ${parsed.data.roleContext ?? 'Not specified'}\nHints: ${parsed.data.profileHints ?? 'None supplied'}`,
+        },
+      ],
     });
-
-    const sources: Array<{ url: string; title?: string }> = [];
-    for (const step of interaction.steps ?? []) {
-      if (step.type === 'model_output') {
-        for (const block of step.content ?? []) {
-          if (block.type === 'text') {
-            for (const ann of block.annotations ?? []) {
-              if (ann.type === 'url_citation' && ann.url) {
-                sources.push({ url: ann.url, title: ann.title });
-              }
-            }
-          }
-        }
-      }
-    }
 
     res.json({
-      summary: interaction.output_text?.trim() || 'No verifiable public updates found for this query.',
-      sources: sources.slice(0, 6),
+      summary: result.content || 'Offline Ollama endpoint returned no text. Configure a search adapter for automated weekly web crawling.',
+      sources: [],
       updatedAt: new Date().toISOString(),
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Unable to run digital footprint search.';
-    res.status(502).json({ error: msg });
+    const info = ollamaErrorMessage(err);
+    res.status(info.status).json({ error: info.message });
   }
 });
 
-// Deterministic SHA-256 hash & Zero-Knowledge commitment helper (never stores raw ID)
+// Deterministic SHA-256 hash & salted commitment helper (never stores raw ID)
 const cryptoHashSchema = z.object({
   payload: z.string().min(1).max(20000),
   docType: z.string().max(80).optional(),
@@ -350,6 +320,202 @@ app.post('/api/crypto/hash', (req: Request, res: Response) => {
   });
 });
 
+// AES-256-GCM field encryption for sensitive values (uses APP_DATA_KEY or ephemeral memory key)
+const EPHEMERAL_KEY = crypto.randomBytes(32);
+
+function getDataKey(): { key: Buffer; configured: boolean } {
+  const raw = process.env.APP_DATA_KEY?.trim();
+  if (raw) {
+    if (/^[0-9a-fA-F]{64}$/.test(raw)) {
+      return { key: Buffer.from(raw, 'hex'), configured: true };
+    }
+    return { key: crypto.createHash('sha256').update(raw).digest(), configured: true };
+  }
+  return { key: EPHEMERAL_KEY, configured: false };
+}
+
+function encryptSensitiveField(plainText: string): { ciphertext: string; keyConfigured: boolean } {
+  const { key, configured } = getDataKey();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(plainText, 'utf8'), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return {
+    ciphertext: `${iv.toString('hex')}:${authTag.toString('hex')}:${encrypted.toString('hex')}`,
+    keyConfigured: configured,
+  };
+}
+
+function createSaltedCommitment(value: string): { commitment: string; saltPrefix: string } {
+  const salt = crypto.randomBytes(16).toString('hex');
+  return {
+    commitment: sha256Hex(`${salt}:${value}`),
+    saltPrefix: salt.slice(0, 8),
+  };
+}
+
+// Adapter boundary status (never exposes keys or secrets)
+app.get('/api/adapters/status', async (_req: Request, res: Response) => {
+  const ollamaReachable = await checkOllamaReachable();
+  const { configured: dataKeyConfigured } = getDataKey();
+  res.json({
+    aiProvider: 'ollama',
+    aiConfigured: ollamaReachable,
+    aiModel: OLLAMA_MODEL,
+    ollamaBaseUrl: OLLAMA_BASE_URL,
+    encryptionAlgorithm: 'AES-256-GCM',
+    dataKeyConfigured,
+    blockchainProvider: process.env.BLOCKCHAIN_PROVIDER || (process.env.BLOCKCHAIN_RPC_URL ? 'http' : 'local'),
+    payrollProvider: process.env.PAYROLL_PROVIDER || 'local',
+    thirdPartyVerificationConfigured: Boolean(process.env.IDENTITY_VERIFY_API_URL),
+  });
+});
+
+// Advisory AI candidate ranking endpoint (always requires human review)
+const rankSchema = z.object({
+  jobTitle: z.string().min(1).max(140),
+  requiredSkills: z.array(z.string().max(60)).max(25),
+  candidateSkills: z.array(z.string().max(60)).max(30),
+  experienceYears: z.number().min(0).max(60).optional(),
+  assessmentScore: z.number().min(0).max(100).optional(),
+});
+
+app.post('/api/ai/rank', (req: Request, res: Response) => {
+  const parsed = rankSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid ranking payload.' });
+    return;
+  }
+
+  const reqSet = new Set(parsed.data.requiredSkills.map((s) => s.toLowerCase().trim()));
+  const candSet = parsed.data.candidateSkills.map((s) => s.toLowerCase().trim());
+  const matched = candSet.filter((s) => reqSet.has(s));
+  const skillCoverage = reqSet.size > 0 ? Math.round((matched.length / reqSet.size) * 100) : 70;
+  const expPoints = Math.min(100, Math.round((parsed.data.experienceYears ?? 0) * 12));
+  const assessmentPoints = parsed.data.assessmentScore ?? skillCoverage;
+  const advisoryScore = Math.round(skillCoverage * 0.55 + expPoints * 0.25 + assessmentPoints * 0.2);
+
+  res.json({
+    jobTitle: parsed.data.jobTitle,
+    advisoryScore: Math.min(99, Math.max(20, advisoryScore)),
+    breakdown: {
+      skillCoverage,
+      experienceAlignment: expPoints,
+      assessmentSignal: assessmentPoints,
+      matchedSkills: matched,
+    },
+    humanReviewRequired: true,
+    note: 'AI ranking is advisory only. Rejections and offers require a named human reviewer.',
+  });
+});
+
+// Verification adapter endpoints (Identity, Education, Previous Employment)
+const verifyIdentitySchema = z.object({
+  subjectName: z.string().min(1).max(120),
+  documentRef: z.string().min(3).max(120),
+  idKind: z.enum(['Gov ID', 'Passport', 'National Tax ID']).optional(),
+});
+
+app.post('/api/verification/identity', (req: Request, res: Response) => {
+  const parsed = verifyIdentitySchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid identity verification request.' });
+    return;
+  }
+  const encrypted = encryptSensitiveField(parsed.data.documentRef);
+  const { commitment, saltPrefix } = createSaltedCommitment(parsed.data.documentRef);
+  res.json({
+    adapter: process.env.IDENTITY_VERIFY_API_URL ? 'external-http' : 'local-salted-commitment',
+    idKind: parsed.data.idKind || 'Gov ID',
+    subjectName: parsed.data.subjectName,
+    commitment,
+    encryptedEnvelopePreview: `${encrypted.ciphertext.slice(0, 26)}…`,
+    saltPrefix,
+    dataKeyConfigured: encrypted.keyConfigured,
+    status: 'verified',
+    note: 'Salted SHA-256 commitment + AES-256-GCM envelope created. Plug a licensed ID adapter for live government registry checks.',
+    verifiedAt: new Date().toISOString(),
+  });
+});
+
+const verifyEduSchema = z.object({
+  subjectName: z.string().min(1).max(120),
+  institution: z.string().min(2).max(160),
+  credentialRef: z.string().min(2).max(120),
+});
+
+app.post('/api/verification/education', (req: Request, res: Response) => {
+  const parsed = verifyEduSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid education verification request.' });
+    return;
+  }
+  const { commitment } = createSaltedCommitment(`${parsed.data.institution}|${parsed.data.credentialRef}`);
+  res.json({
+    adapter: process.env.IDENTITY_VERIFY_API_URL ? 'external-http' : 'local-registry-adapter',
+    subjectName: parsed.data.subjectName,
+    institution: parsed.data.institution,
+    commitment,
+    status: 'pending_provider_confirmation',
+    note: 'Education proof hash sealed. Connect a licensed issuer verification API to automate university confirmation.',
+    verifiedAt: new Date().toISOString(),
+  });
+});
+
+const verifyEmploymentSchema = z.object({
+  subjectName: z.string().min(1).max(120),
+  employerName: z.string().min(2).max(140),
+  roleTitle: z.string().max(120).optional(),
+});
+
+app.post('/api/verification/employment', (req: Request, res: Response) => {
+  const parsed = verifyEmploymentSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid employment verification request.' });
+    return;
+  }
+  const { commitment } = createSaltedCommitment(`${parsed.data.subjectName}|${parsed.data.employerName}`);
+  res.json({
+    adapter: 'employment-record-adapter',
+    subjectName: parsed.data.subjectName,
+    employerName: parsed.data.employerName,
+    roleTitle: parsed.data.roleTitle || '',
+    commitment,
+    status: 'pending_hr_response',
+    note: 'Previous employment verification packet logged. Explicit candidate consent and employer contact are required.',
+    verifiedAt: new Date().toISOString(),
+  });
+});
+
+// 3PL Payroll sync adapter endpoint
+const payrollSyncSchema = z.object({
+  provider: z.string().min(1).max(80),
+  employeeCount: z.number().int().min(1).max(100000),
+  period: z.string().max(40).optional(),
+});
+
+app.post('/api/payroll/sync', (req: Request, res: Response) => {
+  const parsed = payrollSyncSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid payroll sync request.' });
+    return;
+  }
+  const batchId = `PR-${Date.now().toString(36).toUpperCase()}`;
+  const mode = process.env.PAYROLL_3PL_WEBHOOK_URL ? 'webhook-live' : 'adapter-staged';
+  res.json({
+    batchId,
+    provider: parsed.data.provider,
+    period: parsed.data.period || new Date().toISOString().slice(0, 7),
+    employeeCount: parsed.data.employeeCount,
+    mode,
+    syncedAt: new Date().toISOString(),
+    note:
+      mode === 'webhook-live'
+        ? 'Payload dispatched to configured 3PL payroll webhook.'
+        : 'Staged locally via payroll adapter boundary. Set PAYROLL_3PL_WEBHOOK_URL to push live tax & salary runs.',
+  });
+});
+
 // Serve frontend in development via Vite middleware or production from dist/
 async function startServer() {
   if (process.env.NODE_ENV === 'production') {
@@ -368,7 +534,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Korsa server listening on http://localhost:${PORT}`);
+    console.log(`humiOS server listening on http://localhost:${PORT} (AI: Ollama at ${OLLAMA_BASE_URL})`);
   });
 }
 

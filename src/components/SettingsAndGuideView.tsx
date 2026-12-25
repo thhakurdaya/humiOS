@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { OrgSettingsState } from '../types';
 
 interface SettingsAndGuideViewProps {
@@ -7,22 +7,57 @@ interface SettingsAndGuideViewProps {
   onUpdateSettings: (patch: Partial<OrgSettingsState>) => Promise<void>;
 }
 
-const DOCKER_SNIPPET = `services:
-  korsa:
-    build: .
-    ports:
-      - "3000:3000"
-    environment:
-      - NODE_ENV=production
-      - GEMINI_API_KEY=\${GEMINI_API_KEY}
-      - BLOCKCHAIN_ANCHOR_RPC_URL=\${BLOCKCHAIN_ANCHOR_RPC_URL:-}
-      - PAYROLL_3PL_WEBHOOK_URL=\${PAYROLL_3PL_WEBHOOK_URL:-}`;
+interface AdapterStatus {
+  aiProvider: string;
+  aiConfigured: boolean;
+  aiModel: string;
+  ollamaBaseUrl?: string;
+  encryptionAlgorithm: string;
+  dataKeyConfigured: boolean;
+  blockchainProvider: string;
+  payrollProvider: string;
+  thirdPartyVerificationConfigured: boolean;
+}
+
+const DOCKER_SNIPPET = `# 1. Start local Ollama and pull a model:
+ollama serve
+ollama pull llama3.2
+
+# 2. Generate a 32-byte encryption key:
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+
+# 3. Run humiOS connected to local Ollama:
+docker run --rm -p 3000:3000 \\
+  -e OLLAMA_BASE_URL="http://host.docker.internal:11434" \\
+  -e OLLAMA_MODEL="llama3.2" \\
+  -e APP_DATA_KEY="<32-byte-hex-secret>" \\
+  -e BLOCKCHAIN_PROVIDER=local \\
+  -e PAYROLL_PROVIDER=local \\
+  humios`;
+
+const API_MAP = [
+  { area: 'Ollama AI & Ranking', endpoints: 'POST /api/ai/recruiter-chat, /api/ai/candidate-chat, /api/ai/extract-resume, /api/ai/footprint-refresh, /api/ai/rank' },
+  { area: 'Verification', endpoints: 'POST /api/verification/identity, /api/verification/education, /api/verification/employment' },
+  { area: 'Crypto & Integrity', endpoints: 'POST /api/crypto/hash (SHA-256 + salted commitment + optional chain anchor)' },
+  { area: 'Payroll 3PL', endpoints: 'POST /api/payroll/sync' },
+  { area: 'Adapters & Health', endpoints: 'GET /api/health, GET /api/adapters/status' },
+];
 
 export function SettingsAndGuideView({
   orgSettings,
   onUpdateSettings,
 }: SettingsAndGuideViewProps) {
   const [saved, setSaved] = useState(false);
+  const [adapters, setAdapters] = useState<AdapterStatus | null>(null);
+
+  useEffect(() => {
+    fetch('/api/adapters/status')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: AdapterStatus | null) => {
+        if (data) setAdapters(data);
+      })
+      .catch(() => {});
+  }, []);
 
   async function apply(patch: Partial<OrgSettingsState>) {
     await onUpdateSettings(patch);
@@ -32,73 +67,109 @@ export function SettingsAndGuideView({
 
   return (
     <div className="space-y-8">
-      <div className="flex items-end justify-between border-b border-[#E4E7EC] pb-5">
+      <div className="flex items-end justify-between border-b border-[#E2DFD7] pb-5">
         <div>
-          <p className="text-xs text-[#667085] mb-1">
-            Open-source MIT package · Modular enterprise controls without SAP / Workday fees
+          <p className="text-xs text-[#68707C] mb-1">
+            Open-source MIT package · Local Ollama AI endpoints &amp; adapter boundaries
           </p>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111827]">
+          <h1 className="font-display text-[32px] font-medium tracking-tight text-[#0C0E12]">
             Configuration &amp; developer guide
           </h1>
         </div>
         {saved ? (
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-[#15803D]">
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-[#0E6245]">
             <Check className="w-3.5 h-3.5" />
             Saved
           </span>
         ) : null}
       </div>
 
+      {/* Live Adapter Status Strip */}
+      {adapters ? (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-4">
+            <div className="text-[11px] text-[#68707C]">AI runtime</div>
+            <div className="mt-1 text-sm font-semibold text-[#0C0E12]">
+              Ollama ({adapters.aiConfigured ? 'Connected' : 'Offline'})
+            </div>
+            <div className="mt-0.5 text-[11px] font-mono text-[#68707C] truncate">
+              {adapters.aiModel} · {adapters.ollamaBaseUrl || 'localhost:11434'}
+            </div>
+          </div>
+          <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-4">
+            <div className="text-[11px] text-[#68707C]">Field encryption</div>
+            <div className="mt-1 text-sm font-semibold text-[#0C0E12]">{adapters.encryptionAlgorithm}</div>
+            <div className="mt-0.5 text-[11px] text-[#68707C]">
+              {adapters.dataKeyConfigured ? 'APP_DATA_KEY loaded' : 'Ephemeral memory key'}
+            </div>
+          </div>
+          <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-4">
+            <div className="text-[11px] text-[#68707C]">Blockchain adapter</div>
+            <div className="mt-1 text-sm font-semibold text-[#0C0E12] capitalize">{adapters.blockchainProvider}</div>
+            <div className="mt-0.5 text-[11px] text-[#68707C]">
+              {adapters.blockchainProvider === 'http' ? 'External RPC active' : 'Local SHA-256 anchor'}
+            </div>
+          </div>
+          <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-4">
+            <div className="text-[11px] text-[#68707C]">Payroll &amp; verification</div>
+            <div className="mt-1 text-sm font-semibold text-[#0C0E12] capitalize">{adapters.payrollProvider}</div>
+            <div className="mt-0.5 text-[11px] text-[#68707C]">
+              {adapters.thirdPartyVerificationConfigured ? 'External ID API linked' : 'Adapter boundary ready'}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {/* Firm-level modular toggles */}
-      <div className="bg-white border border-[#E4E7EC] rounded-lg p-6 space-y-5">
-        <h2 className="text-base font-semibold text-[#111827]">Organization module toggles</h2>
+      <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-6 space-y-5">
+        <h2 className="text-base font-semibold text-[#0C0E12]">Organization module toggles</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <label className="flex items-start justify-between gap-4 border-b border-[#E4E7EC] pb-4 md:border-b-0 md:pb-0">
+          <label className="flex items-start justify-between gap-4">
             <div>
-              <div className="text-sm font-medium text-[#111827]">Blockchain document anchoring</div>
-              <div className="text-xs text-[#667085] mt-0.5">
-                Optional. Leave off to keep verification strictly in your own SHA-256 database ledger.
+              <div className="text-sm font-medium text-[#0C0E12]">Blockchain document anchoring</div>
+              <div className="text-xs text-[#68707C] mt-0.5">
+                Optional. Leave off to keep SHA-256 integrity records purely local.
               </div>
             </div>
             <input
               type="checkbox"
               checked={orgSettings.blockchainEnabled}
               onChange={(e) => void apply({ blockchainEnabled: e.target.checked })}
-              className="mt-1 h-4 w-4 accent-[#0F4C81] cursor-pointer"
+              className="mt-1 h-4 w-4 accent-[#0C0E12] cursor-pointer"
             />
           </label>
 
           <label className="flex items-start justify-between gap-4">
             <div>
-              <div className="text-sm font-medium text-[#111827]">Zero-knowledge proof verification</div>
-              <div className="text-xs text-[#667085] mt-0.5">
-                Hash candidate government IDs with random salt before saving commitments.
+              <div className="text-sm font-medium text-[#0C0E12]">Privacy commitment hashing</div>
+              <div className="text-xs text-[#68707C] mt-0.5">
+                Seals government IDs with AES-256-GCM + salted SHA-256 commitments before storage.
               </div>
             </div>
             <input
               type="checkbox"
               checked={orgSettings.zkpEnabled}
               onChange={(e) => void apply({ zkpEnabled: e.target.checked })}
-              className="mt-1 h-4 w-4 accent-[#0F4C81] cursor-pointer"
+              className="mt-1 h-4 w-4 accent-[#0C0E12] cursor-pointer"
             />
           </label>
 
           <label className="block">
-            <span className="text-xs font-medium text-[#475467]">Preferred AI model</span>
+            <span className="text-xs font-medium text-[#434B56]">Preferred Ollama model</span>
             <select
               value={orgSettings.preferredAiModel}
               onChange={(e) => void apply({ preferredAiModel: e.target.value })}
-              className="mt-1 w-full px-3 py-2 text-xs border border-[#E4E7EC] rounded-md bg-white"
+              className="mt-1 w-full px-3 py-2 text-xs border border-[#E2DFD7] rounded-md bg-white"
             >
-              <option value="gemini-helium">gemini-helium (fast balanced default)</option>
-              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (low-cost high volume)</option>
-              <option value="ollama/llama3.3">ollama/llama3.3 (air-gapped local self-host)</option>
-              <option value="vllm/custom-endpoint">vllm/custom-endpoint (OpenAI-compatible)</option>
+              <option value="ollama/llama3.2">ollama/llama3.2 (fast local default)</option>
+              <option value="ollama/llama3.3">ollama/llama3.3 (stronger reasoning)</option>
+              <option value="ollama/qwen2.5">ollama/qwen2.5 (structured JSON extraction)</option>
+              <option value="ollama/mistral">ollama/mistral (lightweight self-host)</option>
             </select>
           </label>
 
           <label className="block">
-            <span className="text-xs font-medium text-[#475467]">Stale job auto-flag threshold (days)</span>
+            <span className="text-xs font-medium text-[#434B56]">Stale job auto-flag threshold (days)</span>
             <input
               type="number"
               min={7}
@@ -107,56 +178,47 @@ export function SettingsAndGuideView({
               onChange={(e) =>
                 void apply({ staleJobDaysThreshold: Math.max(7, Math.min(365, Number(e.target.value) || 45)) })
               }
-              className="mt-1 w-full px-3 py-2 text-xs font-mono border border-[#E4E7EC] rounded-md"
+              className="mt-1 w-full px-3 py-2 text-xs font-mono border border-[#E2DFD7] rounded-md"
             />
           </label>
         </div>
       </div>
 
-      {/* Developer & Open-Source Self-Hosting Guide */}
-      <div className="bg-white border border-[#E4E7EC] rounded-lg p-6 space-y-6">
+      {/* REST API Map */}
+      <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] overflow-x-auto">
+        <div className="px-6 py-4 border-b border-[#E2DFD7]">
+          <h2 className="text-sm font-semibold text-[#0C0E12]">Backend REST API map</h2>
+        </div>
+        <table className="w-full text-xs">
+          <tbody className="divide-y divide-[#E2DFD7]">
+            {API_MAP.map((row) => (
+              <tr key={row.area}>
+                <td className="px-6 py-3 font-medium text-[#0C0E12] whitespace-nowrap">{row.area}</td>
+                <td className="px-4 py-3 font-mono text-[11px] text-[#434B56]">{row.endpoints}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Developer & Self-Hosting Guide */}
+      <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-6 space-y-6">
         <div>
-          <h2 className="font-display text-xl font-semibold text-[#111827]">
-            Internal setup &amp; open-source developer guide
+          <h2 className="font-display text-xl font-semibold text-[#0C0E12]">
+            Local Ollama setup &amp; security guide
           </h2>
-          <p className="mt-1 text-xs text-[#667085]">
-            Deploy Korsa on your own cloud or on-premise servers in minutes without per-seat SaaS fees.
+          <p className="mt-1 text-xs text-[#68707C]">
+            Run AI inference privately on your own hardware via <code className="font-mono text-[#0C0E12]">OLLAMA_BASE_URL</code>.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs text-[#475467] leading-relaxed">
-          <div className="space-y-2">
-            <h3 className="text-sm font-semibold text-[#111827]">01. Hosting &amp; deployment</h3>
-            <p>
-              Run <code className="font-mono text-[#111827]">npm install && npm run build && npm start</code> on any Node 22+ host, Cloud Run, Kubernetes cluster, or Docker Compose host behind TLS. All AI calls stay inside <code className="font-mono text-[#111827]">server.ts</code> so secrets never reach browser bundles.
-            </p>
-          </div>
-          <div className="space-y-2">
-            <h3 className="text-sm font-semibold text-[#111827]">02. Choosing &amp; swapping AI models</h3>
-            <p>
-              Use Gemini via <code className="font-mono text-[#111827]">GEMINI_API_KEY</code> out of the box, or swap the adapter inside <code className="font-mono text-[#111827]">server.ts</code> to point to a self-hosted Ollama, vLLM, or private VPC endpoint for air-gapped enterprise deployments.
-            </p>
-          </div>
-          <div className="space-y-2">
-            <h3 className="text-sm font-semibold text-[#111827]">03. Data privacy &amp; encryption</h3>
-            <p>
-              PII lives inside an isolated subcollection (<code className="font-mono text-[#111827]">/users/&#123;uid&#125;/private</code>) restricted by security rules. Government IDs are salted and SHA-256 hashed server-side before saving, and exited employees retain only read access to post-exit documents for 365 days after verifying their personal email.
-            </p>
-          </div>
-          <div className="space-y-2">
-            <h3 className="text-sm font-semibold text-[#111827]">04. Optional blockchain &amp; customization</h3>
-            <p>
-              Keep blockchain disabled for zero gas cost and simple SHA-256 integrity checks, or configure <code className="font-mono text-[#111827]">BLOCKCHAIN_ANCHOR_RPC_URL</code> to anchor document hashes to Polygon, Base, or a private Hyperledger Besu network. Customize payroll adapters, job board feeds, and appraisal rubrics via pull requests under MIT license.
-            </p>
-          </div>
-        </div>
+        <pre className="bg-[#0F172A] text-[#E2E8F0] p-4 rounded-md text-xs font-mono overflow-x-auto leading-relaxed">
+          {DOCKER_SNIPPET}
+        </pre>
 
-        <div>
-          <div className="text-xs font-semibold text-[#111827] mb-2">Sample docker-compose.yml</div>
-          <pre className="bg-[#0F172A] text-[#E2E8F0] p-4 rounded-md text-xs font-mono overflow-x-auto leading-relaxed">
-            {DOCKER_SNIPPET}
-          </pre>
-        </div>
+        <p className="text-xs text-[#434B56] leading-relaxed">
+          Note: In hosted cloud previews without a reachable local Ollama daemon, AI chat endpoints honestly report offline status rather than returning simulated answers. Start Ollama locally or point <code className="font-mono text-[#0C0E12]">OLLAMA_BASE_URL</code> to your private inference host for full chat and resume parsing. Advisory ranking (<code className="font-mono text-[#0C0E12]">/api/ai/rank</code>), AES-256-GCM verification adapters, SHA-256 tamper checking, `.ics` interview downloads, and payroll sync always run deterministically on the server.
+        </p>
       </div>
     </div>
   );

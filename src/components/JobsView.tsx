@@ -5,6 +5,8 @@ import type { JobRecord } from '../types';
 interface JobsViewProps {
   jobs: JobRecord[];
   staleThreshold: number;
+  readOnly?: boolean;
+  onApplyToJob?: (job: JobRecord) => void;
   onAddJob: (job: Omit<JobRecord, 'id' | 'ownerId' | 'createdAt'>) => Promise<void>;
   onUpdateJobStatus: (id: string, status: JobRecord['status']) => Promise<void>;
   onDeleteJob: (id: string) => Promise<void>;
@@ -15,6 +17,8 @@ const PLATFORMS = ['LinkedIn', 'Naukri', 'Indeed', 'GitHub', 'Freelance'];
 export function JobsView({
   jobs,
   staleThreshold,
+  readOnly = false,
+  onApplyToJob,
   onAddJob,
   onUpdateJobStatus,
   onDeleteJob,
@@ -55,7 +59,7 @@ export function JobsView({
         location: location.trim() || 'Remote',
         employmentType,
         salaryRange: salaryRange.trim() || 'Competitive',
-        summary: summary.trim() || 'Role description published via Korsa open job board.',
+        summary: summary.trim() || 'Role description published via humiOS open job board.',
         skills: skillsInput.split(',').map((s) => s.trim()).filter(Boolean),
         platforms: selectedPlatforms,
         status: 'active',
@@ -81,79 +85,81 @@ export function JobsView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E4E7EC] pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E2DFD7] pb-5">
         <div>
-          <p className="text-xs text-[#667085] mb-1">
+          <p className="text-xs text-[#68707C] mb-1">
             Multi-platform syndication · Stale threshold {staleThreshold} days
           </p>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111827]">
+          <h1 className="font-display text-[32px] font-medium tracking-tight text-[#0C0E12]">
             Job openings
           </h1>
         </div>
-        <div className="flex items-center gap-2">
-          {staleCount > 0 ? (
+        {!readOnly ? (
+          <div className="flex items-center gap-2">
+            {staleCount > 0 ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  const stale = jobs.filter(
+                    (j) => j.status === 'stale' || (j.status === 'active' && j.postedDaysAgo >= staleThreshold)
+                  );
+                  for (const j of stale) {
+                    await onUpdateJobStatus(j.id, 'archived');
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#9A5810] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#FFFBEB] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Archive className="w-3.5 h-3.5" />
+                Archive {staleCount} stale
+              </button>
+            ) : null}
             <button
               type="button"
-              onClick={async () => {
-                const stale = jobs.filter(
-                  (j) => j.status === 'stale' || (j.status === 'active' && j.postedDaysAgo >= staleThreshold)
-                );
-                for (const j of stale) {
-                  await onUpdateJobStatus(j.id, 'archived');
-                }
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#B45309] bg-white border border-[#E4E7EC] rounded-md hover:bg-[#FFFBEB] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => setShowForm((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Archive className="w-3.5 h-3.5" />
-              Archive {staleCount} stale
+              <Plus className="w-4 h-4" />
+              Post job
             </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => setShowForm((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#0F4C81] rounded-md hover:bg-[#0B3A63] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Post job
-          </button>
-        </div>
+          </div>
+        ) : null}
       </div>
 
       {showForm ? (
-        <form onSubmit={handleSubmit} className="bg-white border border-[#E4E7EC] rounded-lg p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-6 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <label className="block">
-              <span className="text-xs font-medium text-[#475467]">Role title</span>
+              <span className="text-xs font-medium text-[#434B56]">Role title</span>
               <input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 required
                 placeholder="e.g. Principal Backend Engineer"
-                className="mt-1 w-full px-3 py-2 text-sm border border-[#E4E7EC] rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20 focus:border-[#0F4C81]"
+                className="mt-1 w-full px-3 py-2 text-sm border border-[#E2DFD7] rounded-md focus:outline-none focus:ring-2 focus:ring-[#0C0E12]/20 focus:border-[#0C0E12]"
               />
             </label>
             <label className="block">
-              <span className="text-xs font-medium text-[#475467]">Department</span>
+              <span className="text-xs font-medium text-[#434B56]">Department</span>
               <input
                 value={department}
                 onChange={(e) => setDepartment(e.target.value)}
-                className="mt-1 w-full px-3 py-2 text-sm border border-[#E4E7EC] rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20 focus:border-[#0F4C81]"
+                className="mt-1 w-full px-3 py-2 text-sm border border-[#E2DFD7] rounded-md focus:outline-none focus:ring-2 focus:ring-[#0C0E12]/20 focus:border-[#0C0E12]"
               />
             </label>
             <label className="block">
-              <span className="text-xs font-medium text-[#475467]">Location</span>
+              <span className="text-xs font-medium text-[#434B56]">Location</span>
               <input
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                className="mt-1 w-full px-3 py-2 text-sm border border-[#E4E7EC] rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20 focus:border-[#0F4C81]"
+                className="mt-1 w-full px-3 py-2 text-sm border border-[#E2DFD7] rounded-md focus:outline-none focus:ring-2 focus:ring-[#0C0E12]/20 focus:border-[#0C0E12]"
               />
             </label>
             <label className="block">
-              <span className="text-xs font-medium text-[#475467]">Work model</span>
+              <span className="text-xs font-medium text-[#434B56]">Work model</span>
               <select
                 value={employmentType}
                 onChange={(e) => setEmploymentType(e.target.value as JobRecord['employmentType'])}
-                className="mt-1 w-full px-3 py-2 text-sm border border-[#E4E7EC] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20"
+                className="mt-1 w-full px-3 py-2 text-sm border border-[#E2DFD7] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#0C0E12]/20"
               >
                 <option value="Full-time">Full-time</option>
                 <option value="Hybrid">Hybrid</option>
@@ -162,37 +168,37 @@ export function JobsView({
               </select>
             </label>
             <label className="block">
-              <span className="text-xs font-medium text-[#475467]">Compensation range</span>
+              <span className="text-xs font-medium text-[#434B56]">Compensation range</span>
               <input
                 value={salaryRange}
                 onChange={(e) => setSalaryRange(e.target.value)}
                 placeholder="e.g. ₹32L – ₹45L / yr"
-                className="mt-1 w-full px-3 py-2 text-sm border border-[#E4E7EC] rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20"
+                className="mt-1 w-full px-3 py-2 text-sm border border-[#E2DFD7] rounded-md focus:outline-none focus:ring-2 focus:ring-[#0C0E12]/20"
               />
             </label>
             <label className="block">
-              <span className="text-xs font-medium text-[#475467]">Core skills (comma separated)</span>
+              <span className="text-xs font-medium text-[#434B56]">Core skills (comma separated)</span>
               <input
                 value={skillsInput}
                 onChange={(e) => setSkillsInput(e.target.value)}
                 placeholder="TypeScript, Postgres, Docker"
-                className="mt-1 w-full px-3 py-2 text-sm border border-[#E4E7EC] rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20"
+                className="mt-1 w-full px-3 py-2 text-sm border border-[#E2DFD7] rounded-md focus:outline-none focus:ring-2 focus:ring-[#0C0E12]/20"
               />
             </label>
           </div>
           <label className="block">
-            <span className="text-xs font-medium text-[#475467]">Role summary</span>
+            <span className="text-xs font-medium text-[#434B56]">Role summary</span>
             <textarea
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
               rows={2}
               placeholder="Outline key responsibilities and outcomes for the first 6 months."
-              className="mt-1 w-full px-3 py-2 text-sm border border-[#E4E7EC] rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20"
+              className="mt-1 w-full px-3 py-2 text-sm border border-[#E2DFD7] rounded-md focus:outline-none focus:ring-2 focus:ring-[#0C0E12]/20"
             />
           </label>
           <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="text-xs text-[#667085]">Syndicate to:</span>
+              <span className="text-xs text-[#68707C]">Syndicate to:</span>
               {PLATFORMS.map((p) => (
                 <button
                   key={p}
@@ -200,14 +206,14 @@ export function JobsView({
                   onClick={() => togglePlatform(p)}
                   className={`px-2.5 py-1 text-xs rounded-md border transition-colors cursor-pointer ${
                     selectedPlatforms.includes(p)
-                      ? 'bg-[#0F4C81] text-white border-[#0F4C81]'
-                      : 'bg-white text-[#475467] border-[#E4E7EC] hover:border-[#0F4C81]/40'
+                      ? 'bg-[#0C0E12] text-white border-[#0C0E12]'
+                      : 'bg-white text-[#434B56] border-[#E2DFD7] hover:border-[#0C0E12]/40'
                   }`}
                 >
                   {p}
                 </button>
               ))}
-              <label className="inline-flex items-center gap-1.5 text-xs text-[#475467] ml-2">
+              <label className="inline-flex items-center gap-1.5 text-xs text-[#434B56] ml-2">
                 <input
                   type="checkbox"
                   checked={isTechRole}
@@ -220,14 +226,14 @@ export function JobsView({
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
-                className="px-3.5 py-2 text-xs font-medium text-[#475467] border border-[#E4E7EC] rounded-md hover:bg-[#F7F8FA] cursor-pointer"
+                className="px-3.5 py-2 text-xs font-medium text-[#434B56] border border-[#E2DFD7] rounded-md hover:bg-[#F4F3EF] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="px-4 py-2 text-xs font-medium text-white bg-[#0F4C81] rounded-md hover:bg-[#0B3A63] disabled:opacity-60 cursor-pointer"
+                className="px-4 py-2 text-xs font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] disabled:opacity-60 cursor-pointer"
               >
                 {saving ? 'Publishing...' : 'Publish opening'}
               </button>
@@ -236,7 +242,7 @@ export function JobsView({
         </form>
       ) : null}
 
-      <div className="flex items-center gap-1 p-1 bg-[#ECEFF3] rounded-md w-fit">
+      <div className="flex items-center gap-1 p-1 bg-[#EAE8E1] rounded-md w-fit">
         {(['all', 'active', 'stale', 'archived'] as const).map((tab) => (
           <button
             key={tab}
@@ -244,8 +250,8 @@ export function JobsView({
             onClick={() => setFilter(tab)}
             className={`px-3 py-1.5 text-xs font-medium rounded-sm capitalize transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               filter === tab
-                ? 'bg-white text-[#111827] shadow-xs'
-                : 'text-[#667085] hover:text-[#111827]'
+                ? 'bg-white text-[#0C0E12] shadow-xs'
+                : 'text-[#68707C] hover:text-[#0C0E12]'
             }`}
           >
             {tab}
@@ -253,10 +259,10 @@ export function JobsView({
         ))}
       </div>
 
-      <div className="bg-white border border-[#E4E7EC] rounded-lg overflow-x-auto">
+      <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-[#E4E7EC] text-left text-xs text-[#667085]">
+            <tr className="border-b border-[#E2DFD7] text-left text-xs text-[#68707C]">
               <th className="px-5 py-3 font-medium">Role</th>
               <th className="px-4 py-3 font-medium">Department</th>
               <th className="px-4 py-3 font-medium">Platforms</th>
@@ -266,10 +272,10 @@ export function JobsView({
               <th className="px-5 py-3 font-medium text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E4E7EC]">
+          <tbody className="divide-y divide-[#E2DFD7]">
             {visibleJobs.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-5 py-10 text-center text-sm text-[#667085]">
+                <td colSpan={7} className="px-5 py-10 text-center text-sm text-[#68707C]">
                   No job openings match this filter.
                 </td>
               </tr>
@@ -278,62 +284,74 @@ export function JobsView({
                 const isStale =
                   job.status === 'stale' || (job.status === 'active' && job.postedDaysAgo >= staleThreshold);
                 return (
-                  <tr key={job.id} className="hover:bg-[#F9FAFB] transition-colors">
+                  <tr key={job.id} className="hover:bg-[#F9F8F5] transition-colors">
                     <td className="px-5 py-3.5">
-                      <div className="font-medium text-[#111827]">{job.title}</div>
-                      <div className="text-xs text-[#667085]">
+                      <div className="font-medium text-[#0C0E12]">{job.title}</div>
+                      <div className="text-xs text-[#68707C]">
                         {job.location} · {job.employmentType} · {job.salaryRange}
                       </div>
                     </td>
-                    <td className="px-4 py-3.5 text-xs text-[#475467]">{job.department}</td>
-                    <td className="px-4 py-3.5 text-xs text-[#667085]">
+                    <td className="px-4 py-3.5 text-xs text-[#434B56]">{job.department}</td>
+                    <td className="px-4 py-3.5 text-xs text-[#68707C]">
                       {job.platforms.join(' · ')}
                     </td>
-                    <td className="px-4 py-3.5 text-right font-mono text-xs tabular-nums text-[#475467]">
+                    <td className="px-4 py-3.5 text-right font-mono text-xs tabular-nums text-[#434B56]">
                       {job.postedDaysAgo}d
                     </td>
-                    <td className="px-4 py-3.5 text-right font-mono text-xs tabular-nums text-[#111827]">
+                    <td className="px-4 py-3.5 text-right font-mono text-xs tabular-nums text-[#0C0E12]">
                       {job.applicantCount}
                     </td>
                     <td className="px-4 py-3.5 text-xs">
                       <span
                         className={
                           job.status === 'archived'
-                            ? 'text-[#667085]'
+                            ? 'text-[#68707C]'
                             : isStale
-                              ? 'text-[#B45309] font-medium'
-                              : 'text-[#15803D] font-medium'
+                              ? 'text-[#9A5810] font-medium'
+                              : 'text-[#0E6245] font-medium'
                         }
                       >
                         {job.status === 'archived' ? 'Archived' : isStale ? 'Stale' : 'Active'}
                       </span>
                     </td>
                     <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                      {job.status !== 'archived' ? (
+                      {readOnly ? (
                         <button
                           type="button"
-                          onClick={() => onUpdateJobStatus(job.id, 'archived')}
-                          className="text-xs text-[#475467] hover:text-[#111827] mr-3 cursor-pointer"
+                          onClick={() => onApplyToJob?.(job)}
+                          className="px-3 py-1.5 text-xs font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] cursor-pointer"
                         >
-                          Archive
+                          Apply
                         </button>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => onUpdateJobStatus(job.id, 'active')}
-                          className="text-xs text-[#0F4C81] hover:underline mr-3 cursor-pointer"
-                        >
-                          Reopen
-                        </button>
+                        <>
+                          {job.status !== 'archived' ? (
+                            <button
+                              type="button"
+                              onClick={() => onUpdateJobStatus(job.id, 'archived')}
+                              className="text-xs text-[#434B56] hover:text-[#0C0E12] mr-3 cursor-pointer"
+                            >
+                              Archive
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onUpdateJobStatus(job.id, 'active')}
+                              className="text-xs text-[#0C0E12] hover:underline mr-3 cursor-pointer"
+                            >
+                              Reopen
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            aria-label={`Remove ${job.title}`}
+                            onClick={() => onDeleteJob(job.id)}
+                            className="inline-flex items-center text-[#9E2A2B] hover:text-[#991B1B] cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
                       )}
-                      <button
-                        type="button"
-                        aria-label={`Remove ${job.title}`}
-                        onClick={() => onDeleteJob(job.id)}
-                        className="inline-flex items-center text-[#B91C1C] hover:text-[#991B1B] cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
                     </td>
                   </tr>
                 );

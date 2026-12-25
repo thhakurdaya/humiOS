@@ -1,4 +1,4 @@
-import { ArrowRight, Lock, ShieldCheck, Users } from 'lucide-react';
+import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { useState } from 'react';
 import { ASSETS } from '../data/seedData';
 import type { Persona } from '../types';
@@ -10,12 +10,52 @@ interface SignInScreenProps {
   signingIn: boolean;
 }
 
-const PERSONA_CARDS: Array<{ id: Persona; label: string; summary: string }> = [
-  { id: 'hr', label: 'HR & Recruiting', summary: 'Rank candidates, schedule interviews, manage onboarding, payroll, and exits.' },
-  { id: 'candidate', label: 'Candidate Portal', summary: 'Apply via AI chat, verify ID with ZKP proofs, and complete tech assessments.' },
-  { id: 'leadership', label: 'Leadership', summary: 'Workforce trends, org structure, appraisal calibration, and open-source governance.' },
-  { id: 'ai_agents', label: 'AI Agents', summary: 'Voice & text recruiter copilot, resume parser, and weekly web footprint updater.' },
+const PERSONA_ROWS: Array<{ index: string; id: Persona; label: string; summary: string }> = [
+  { index: '01', id: 'candidate', label: 'Candidate Portal', summary: 'Apply via chat, verify identity privately, complete assessments' },
+  { index: '02', id: 'employee', label: 'Employee Workspace', summary: 'Mandatory trainings, Udemy courses, attendance & payslips' },
+  { index: '03', id: 'hr', label: 'HR & Recruiting', summary: 'Ranked pipeline, video LMS hosting, onboarding & exits' },
+  { index: '04', id: 'leadership', label: 'Executive Leadership', summary: 'Workforce telemetry, org structure & appraisal calibration' },
+  { index: '05', id: 'ai_agents', label: 'AI Agents Console', summary: 'Voice recruiter copilot, resume extraction & Ollama setup' },
 ];
+
+export function HumiOSMark({ inverted = false }: { inverted?: boolean }) {
+  return (
+    <svg
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <rect
+        x="3"
+        y="3"
+        width="6.5"
+        height="18"
+        rx="1.5"
+        fill={inverted ? '#FFFFFF' : '#0C0E12'}
+      />
+      <rect
+        x="14.5"
+        y="10.5"
+        width="6.5"
+        height="10.5"
+        rx="1.5"
+        fill={inverted ? '#FFFFFF' : '#0C0E12'}
+        fillOpacity={inverted ? '0.68' : '0.6'}
+      />
+      <rect
+        x="9.5"
+        y="10.5"
+        width="5"
+        height="3.2"
+        fill={inverted ? '#FFFFFF' : '#0C0E12'}
+        fillOpacity={inverted ? '0.9' : '0.85'}
+      />
+    </svg>
+  );
+}
 
 export function SignInScreen({
   onGoogleSignIn,
@@ -26,101 +66,135 @@ export function SignInScreen({
   const [heroError, setHeroError] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA] grid grid-cols-1 lg:grid-cols-12 items-stretch">
-      <div className="lg:col-span-6 flex flex-col justify-between p-8 sm:p-12 lg:p-16 bg-white border-r border-[#E4E7EC]">
-        <div className="flex items-center justify-between">
-          <span className="font-display text-xl font-bold tracking-tight text-[#111827]">Korsa</span>
-          <span className="text-xs text-[#667085]">Open-Source ERM · MIT Licensed</span>
+    <div className="min-h-screen bg-[#F4F3EF] grid grid-cols-1 lg:grid-cols-12 items-stretch">
+      {/* Left: Deep Obsidian Editorial Anchor */}
+      <div className="lg:col-span-6 relative bg-[#0C0E12] text-white overflow-hidden flex flex-col justify-between p-8 sm:p-12 lg:p-16 min-h-[420px] lg:min-h-screen">
+        {!heroError ? (
+          <img
+            src={ASSETS.heroWorkspace}
+            alt="Minimalist architectural studio workspace"
+            referrerPolicy="no-referrer"
+            onError={() => setHeroError(true)}
+            className="absolute inset-0 w-full h-full object-cover object-center opacity-45 scale-[1.01]"
+          />
+        ) : (
+          <div className="absolute inset-0 bg-gradient-to-br from-[#191D26] via-[#0C0E12] to-[#08090C]" />
+        )}
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0C0E12] via-[#0C0E12]/65 to-[#0C0E12]/50" />
+
+        <div className="relative z-10 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <HumiOSMark inverted />
+            <span className="font-display text-2xl font-medium tracking-tight text-white">humiOS</span>
+          </div>
+          <span className="text-xs text-white/60 tracking-wide">MIT Open Source</span>
         </div>
 
-        <div className="max-w-xl my-12">
-          <p className="text-xs font-medium text-[#0F4C81] tracking-wide mb-3">
-            Zero enterprise license fees · Self-hostable alternative to SAP &amp; Workday
+        <div className="relative z-10 max-w-lg my-14">
+          <p className="text-xs font-medium text-white/65 tracking-wide mb-4">
+            Open operating system for people, hiring &amp; learning
           </p>
-          <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight text-[#111827] leading-[1.08]">
-            Talent acquisition and employee lifecycle in one open suite.
+          <h1 className="font-display text-4xl sm:text-5xl lg:text-[54px] font-medium tracking-[-0.03em] leading-[1.04] text-white">
+            People operations, crafted for permanence.
           </h1>
-          <p className="mt-5 text-base text-[#475467] leading-relaxed">
-            Source and rank applicants across platforms with human-in-the-loop review, verify credentials with optional zero-knowledge proofs and blockchain hashing, and run onboarding, attendance, 3PL payroll, appraisals, and 1-year post-exit alumni portals without vendor lock-in.
+          <p className="mt-6 text-sm sm:text-[15px] text-white/75 leading-relaxed max-w-md">
+            Hire transparently with human-in-the-loop review, verify credentials privately, run training from uploaded video or Udemy, and operate payroll and exits without vendor lock-in.
           </p>
+        </div>
 
-          <div className="mt-8 flex flex-wrap items-center gap-3">
+        <div className="relative z-10 pt-6 border-t border-white/15 grid grid-cols-3 gap-6 text-xs">
+          <div>
+            <div className="font-mono text-base text-white tabular-nums">100%</div>
+            <div className="text-white/55 mt-0.5">Human-reviewed hiring</div>
+          </div>
+          <div>
+            <div className="font-mono text-base text-white tabular-nums">Local AI</div>
+            <div className="text-white/55 mt-0.5">Ollama &amp; own keys</div>
+          </div>
+          <div>
+            <div className="font-mono text-base text-white tabular-nums">365d</div>
+            <div className="text-white/55 mt-0.5">Alumni record access</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Right: Architectural Stone Entry & Role Index */}
+      <div className="lg:col-span-6 flex flex-col justify-between p-8 sm:p-12 lg:p-16 bg-[#F4F3EF]">
+        <div className="flex items-center justify-between text-xs text-[#68707C]">
+          <span>Interactive preview &amp; cloud workspace</span>
+          <span className="font-mono tabular-nums">Self-hostable</span>
+        </div>
+
+        <div className="max-w-lg w-full mx-auto my-12 space-y-8">
+          <div className="space-y-3">
+            <h2 className="font-display text-3xl font-medium text-[#0C0E12] tracking-[-0.025em]">
+              Enter your workspace
+            </h2>
+            <p className="text-sm text-[#434B56] leading-relaxed">
+              Explore any role-scoped view instantly below, or sign in to sync real records to your organization&rsquo;s cloud database.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={onGoogleSignIn}
-              disabled={signingIn}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#0F4C81] rounded-md hover:bg-[#0B3A63] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => onEnterPreview('candidate')}
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] transition-colors cursor-pointer whitespace-nowrap"
             >
-              {signingIn ? 'Signing in...' : 'Sign in with Google'}
+              Launch interactive workspace
               <ArrowRight className="w-4 h-4" />
             </button>
             <button
               type="button"
-              onClick={() => onEnterPreview('hr')}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-[#111827] bg-white border border-[#E4E7EC] rounded-md hover:bg-[#F7F8FA] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={onGoogleSignIn}
+              disabled={signingIn}
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-[#0C0E12] bg-white border border-[#D8D4C9] rounded-md hover:bg-[#EAE8E1]/60 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
             >
-              Open interactive workspace
+              {signingIn ? 'Connecting…' : 'Continue with Google'}
             </button>
           </div>
 
           {authError ? (
-            <p className="mt-4 text-sm text-[#B91C1C]" role="alert">
+            <p className="text-xs text-[#B91C1C]" role="alert">
               {authError}
             </p>
           ) : null}
 
-          <div className="mt-10 pt-8 border-t border-[#E4E7EC] grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {PERSONA_CARDS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => onEnterPreview(p.id)}
-                className="text-left p-3.5 rounded-md border border-[#E4E7EC] hover:border-[#0F4C81]/40 hover:bg-[#F7F8FA] transition-colors cursor-pointer"
-              >
-                <div className="text-sm font-semibold text-[#111827]">{p.label}</div>
-                <p className="mt-1 text-xs text-[#667085] leading-relaxed">{p.summary}</p>
-              </button>
-            ))}
+          <div className="pt-2">
+            <div className="text-xs font-medium text-[#68707C] mb-3">
+              Open a specific persona
+            </div>
+            <div className="bg-white border border-[#E2DFD7] rounded-lg divide-y divide-[#EAE8E1]">
+              {PERSONA_ROWS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => onEnterPreview(p.id)}
+                  className="w-full px-5 py-3.5 flex items-center justify-between gap-4 text-left hover:bg-[#F9F8F5] transition-colors cursor-pointer group"
+                >
+                  <div className="flex items-baseline gap-3.5 min-w-0">
+                    <span className="font-mono text-[11px] text-[#8A909B] tabular-nums shrink-0">
+                      {p.index}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-[#0C0E12] group-hover:translate-x-0.5 transition-transform">
+                        {p.label}
+                      </div>
+                      <div className="text-xs text-[#68707C] truncate mt-0.5">
+                        {p.summary}
+                      </div>
+                    </div>
+                  </div>
+                  <ArrowUpRight className="w-4 h-4 text-[#8A909B] group-hover:text-[#0C0E12] transition-colors shrink-0" />
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-5 text-xs text-[#667085]">
-          <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#0F4C81]" />
-            Human-in-the-loop only (no AI rejections)
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Lock className="w-3.5 h-3.5 text-[#0F4C81]" />
-            Optional blockchain &amp; ZKP toggles
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Users className="w-3.5 h-3.5 text-[#0F4C81]" />
-            1-year alumni document access
-          </span>
-        </div>
-      </div>
-
-      <div className="hidden lg:block lg:col-span-6 relative overflow-hidden bg-[#1E293B]">
-        {!heroError ? (
-          <img
-            src={ASSETS.heroWorkspace}
-            alt="Minimalist architectural office workspace"
-            referrerPolicy="no-referrer"
-            onError={() => setHeroError(true)}
-            className="w-full h-full object-cover object-center"
-          />
-        ) : (
-          <div className="w-full h-full bg-gradient-to-br from-[#0F4C81] to-[#1E293B]" />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent flex flex-col justify-end p-12 text-white">
-          <div className="max-w-lg">
-            <p className="text-xs font-medium tracking-wide text-white/80 mb-2">
-              Built for teams of 10 to 50,000
-            </p>
-            <p className="font-display text-2xl font-medium leading-snug">
-              Own your people data, pick your AI model, plug in your preferred 3PL payroll provider, and turn blockchain verification on only when your compliance team wants it.
-            </p>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-4 text-[11px] text-[#68707C]">
+          <span>No AI auto-rejections · Privacy-first cryptography</span>
+          <span>Built for teams of 10 to 50,000</span>
         </div>
       </div>
     </div>

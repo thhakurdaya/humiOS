@@ -24,19 +24,19 @@ export function AttendanceView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E4E7EC] pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E2DFD7] pb-5">
         <div>
-          <p className="text-xs text-[#667085] mb-1">
+          <p className="text-xs text-[#68707C] mb-1">
             Daily time tracking · Automated check-in reminders
           </p>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111827]">
+          <h1 className="font-display text-[32px] font-medium tracking-tight text-[#0C0E12]">
             Time &amp; attendance
           </h1>
         </div>
         <button
           type="button"
           onClick={handleClock}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#0F4C81] rounded-md hover:bg-[#0B3A63] whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Clock className="w-4 h-4" />
           Clock in now
@@ -44,15 +44,15 @@ export function AttendanceView({
       </div>
 
       {notice ? (
-        <div className="px-4 py-2.5 text-xs text-[#15803D] bg-white border border-[#E4E7EC] rounded-md">
+        <div className="px-4 py-2.5 text-xs text-[#0E6245] bg-white border border-[#E2DFD7] rounded-md">
           {notice}
         </div>
       ) : null}
 
-      <div className="bg-white border border-[#E4E7EC] rounded-lg overflow-x-auto">
+      <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] overflow-x-auto">
         <table className="w-full text-xs">
           <thead>
-            <tr className="border-b border-[#E4E7EC] text-left text-[#667085]">
+            <tr className="border-b border-[#E2DFD7] text-left text-[#68707C]">
               <th className="px-5 py-3 font-medium">Employee</th>
               <th className="px-4 py-3 font-medium">Date</th>
               <th className="px-4 py-3 font-medium">Check in</th>
@@ -61,21 +61,21 @@ export function AttendanceView({
               <th className="px-5 py-3 font-medium text-right">Reminder</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E4E7EC]">
+          <tbody className="divide-y divide-[#E2DFD7]">
             {attendance.map((row) => (
-              <tr key={row.id} className="hover:bg-[#F9FAFB]">
-                <td className="px-5 py-3.5 font-medium text-[#111827]">{row.employeeName}</td>
-                <td className="px-4 py-3.5 font-mono tabular-nums text-[#475467]">{row.date}</td>
-                <td className="px-4 py-3.5 font-mono tabular-nums text-[#475467]">{row.checkIn || '—'}</td>
-                <td className="px-4 py-3.5 font-mono tabular-nums text-[#475467]">{row.checkOut || '—'}</td>
+              <tr key={row.id} className="hover:bg-[#F9F8F5]">
+                <td className="px-5 py-3.5 font-medium text-[#0C0E12]">{row.employeeName}</td>
+                <td className="px-4 py-3.5 font-mono tabular-nums text-[#434B56]">{row.date}</td>
+                <td className="px-4 py-3.5 font-mono tabular-nums text-[#434B56]">{row.checkIn || '—'}</td>
+                <td className="px-4 py-3.5 font-mono tabular-nums text-[#434B56]">{row.checkOut || '—'}</td>
                 <td className="px-4 py-3.5 capitalize">
                   <span
                     className={
                       row.status === 'missing'
-                        ? 'text-[#B91C1C] font-medium'
+                        ? 'text-[#9E2A2B] font-medium'
                         : row.status === 'late'
-                          ? 'text-[#B45309] font-medium'
-                          : 'text-[#15803D] font-medium'
+                          ? 'text-[#9A5810] font-medium'
+                          : 'text-[#0E6245] font-medium'
                     }
                   >
                     {row.status}
@@ -83,18 +83,18 @@ export function AttendanceView({
                 </td>
                 <td className="px-5 py-3.5 text-right">
                   {row.reminderSent ? (
-                    <span className="text-[#667085]">Reminder sent</span>
+                    <span className="text-[#68707C]">Reminder sent</span>
                   ) : row.status === 'missing' || row.status === 'late' ? (
                     <button
                       type="button"
                       onClick={() => onSendReminder(row.id)}
-                      className="inline-flex items-center gap-1 text-[#0F4C81] hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[#0C0E12] hover:underline cursor-pointer"
                     >
                       <Bell className="w-3.5 h-3.5" />
                       Send reminder
                     </button>
                   ) : (
-                    <span className="text-[#667085]">—</span>
+                    <span className="text-[#68707C]">—</span>
                   )}
                 </td>
               </tr>

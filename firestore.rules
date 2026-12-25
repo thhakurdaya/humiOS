@@ -476,5 +476,86 @@ service cloud.firestore {
         && incoming().createdAt == request.time;
       allow update, delete: if false;
     }
+
+    function isValidTraining(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'provider', 'category', 'durationMinutes', 'mandatory', 'department', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'description', 'provider', 'category', 'durationMinutes', 'mandatory', 'dueDate', 'department', 'externalUrl', 'videoUrl', 'fileName', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidBoundedString(data.title, 160) && data.title.size() > 0
+        && isOptionalString(data, 'description', 1000)
+        && data.provider in ['Upload', 'Udemy', 'Coursera', 'LinkedIn Learning', 'YouTube', 'Custom LMS']
+        && isValidBoundedString(data.category, 60)
+        && data.durationMinutes is number && data.durationMinutes >= 1 && data.durationMinutes <= 5000
+        && data.mandatory is bool
+        && isOptionalString(data, 'dueDate', 30)
+        && isValidBoundedString(data.department, 80)
+        && isOptionalString(data, 'externalUrl', 500)
+        && isOptionalString(data, 'videoUrl', 500)
+        && isOptionalString(data, 'fileName', 180)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTrainingCompletion(data) {
+      return data.keys().hasAll(['ownerId', 'trainingId', 'employeeName', 'completedAt'])
+        && data.keys().hasOnly(['ownerId', 'trainingId', 'employeeName', 'completedAt'])
+        && isValidId(data.ownerId)
+        && isValidId(data.trainingId)
+        && isValidBoundedString(data.employeeName, 120)
+        && data.completedAt is timestamp;
+    }
+
+    function isValidMandatoryTask(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'category', 'dueDate', 'completed', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'category', 'description', 'dueDate', 'completed', 'completedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidBoundedString(data.title, 180) && data.title.size() > 0
+        && data.category in ['Compliance', 'IT & Security', 'Payroll & Tax', 'Culture']
+        && isOptionalString(data, 'description', 600)
+        && isValidBoundedString(data.dueDate, 30)
+        && data.completed is bool
+        && isOptionalString(data, 'completedBy', 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /trainings/{trainingId} {
+      allow get, list: if isVerifiedUser();
+      allow create: if isValidId(trainingId) && isAdmin() && isValidTraining(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(trainingId) && isAdmin() && isValidTraining(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(trainingId) && isAdmin();
+    }
+
+    match /trainingCompletions/{completionId} {
+      allow get: if isValidId(completionId) && (isAdmin() || isOwner(existing().ownerId));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(completionId) && isVerifiedUser() && isValidTrainingCompletion(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().completedAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(completionId) && isAdmin();
+    }
+
+    match /mandatoryTasks/{taskId} {
+      allow get: if isValidId(taskId) && (isAdmin() || isOwner(existing().ownerId));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(taskId) && isAdmin() && isValidMandatoryTask(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(taskId) && isValidMandatoryTask(incoming()) && (
+        isAdmin() ||
+        (isOwner(existing().ownerId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'completedBy', 'updatedAt']))
+      );
+      allow delete: if isValidId(taskId) && isAdmin();
+    }
   }
 }

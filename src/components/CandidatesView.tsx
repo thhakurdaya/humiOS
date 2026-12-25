@@ -30,6 +30,7 @@ interface CandidatesViewProps {
     sha256Hash: string;
   }) => Promise<void>;
   onSendAssessmentLink: (candidate: CandidateRecord) => Promise<void>;
+  onHireCandidate?: (candidate: CandidateRecord) => Promise<void>;
   onLogFeedback: (category: 'human_decision' | 'recruiter_feedback', message: string) => Promise<void>;
 }
 
@@ -48,6 +49,7 @@ export function CandidatesView({
   onUpdateCandidate,
   onAddResumeAndCandidate,
   onSendAssessmentLink,
+  onHireCandidate,
   onLogFeedback,
 }: CandidatesViewProps) {
   const [selectedJobId, setSelectedJobId] = useState<string>('all');
@@ -223,7 +225,7 @@ export function CandidatesView({
         skills: Array.isArray(data.skills) ? data.skills.slice(0, 12) : [],
         awards: Array.isArray(data.awards) ? data.awards.slice(0, 6) : [],
         projects: Array.isArray(data.projects) ? data.projects.slice(0, 6) : [],
-        experienceSummary: data.experienceSummary || 'Extracted automatically via Gemini resume parser.',
+        experienceSummary: data.experienceSummary || 'Extracted automatically via local Ollama resume parser.',
         sha256Hash: data.sha256Hash || 'pending-hash',
       });
       setStatusMessage(`Extracted ${data.fullName || file.name} and added to the resume vault.`);
@@ -237,12 +239,12 @@ export function CandidatesView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#E4E7EC] pb-5">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#E2DFD7] pb-5">
         <div>
-          <p className="text-xs text-[#667085] mb-1">
+          <p className="text-xs text-[#68707C] mb-1">
             Sourced from LinkedIn, Naukri, Indeed, GitHub &amp; freelance profiles · Human review required
           </p>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111827]">
+          <h1 className="font-display text-[32px] font-medium tracking-tight text-[#0C0E12]">
             Ranked candidates &amp; resume vault
           </h1>
         </div>
@@ -251,7 +253,7 @@ export function CandidatesView({
             value={uploadJobId}
             onChange={(e) => setUploadJobId(e.target.value)}
             aria-label="Job opening for resume upload"
-            className="px-3 py-2 text-xs border border-[#E4E7EC] rounded-md bg-white text-[#111827]"
+            className="px-3 py-2 text-xs border border-[#E2DFD7] rounded-md bg-white text-[#0C0E12]"
           >
             {jobs.map((j) => (
               <option key={j.id} value={j.id}>
@@ -259,7 +261,7 @@ export function CandidatesView({
               </option>
             ))}
           </select>
-          <label className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-[#0F4C81] rounded-md hover:bg-[#0B3A63] transition-colors cursor-pointer whitespace-nowrap shrink-0">
+          <label className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] transition-colors cursor-pointer whitespace-nowrap shrink-0">
             <FileUp className="w-3.5 h-3.5" />
             {extractingResume ? 'Extracting...' : 'Upload & parse resume'}
             <input
@@ -274,18 +276,18 @@ export function CandidatesView({
       </div>
 
       {statusMessage ? (
-        <div className="px-4 py-2.5 text-xs text-[#111827] bg-white border border-[#E4E7EC] rounded-md">
+        <div className="px-4 py-2.5 text-xs text-[#0C0E12] bg-white border border-[#E2DFD7] rounded-md">
           {statusMessage}
         </div>
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#ECEFF3] rounded-md">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#EAE8E1] rounded-md">
           <button
             type="button"
             onClick={() => setSelectedJobId('all')}
             className={`px-3 py-1.5 text-xs font-medium rounded-sm cursor-pointer ${
-              selectedJobId === 'all' ? 'bg-white text-[#111827] shadow-xs' : 'text-[#667085]'
+              selectedJobId === 'all' ? 'bg-white text-[#0C0E12] shadow-xs' : 'text-[#68707C]'
             }`}
           >
             All roles ({candidates.length})
@@ -296,7 +298,7 @@ export function CandidatesView({
               type="button"
               onClick={() => setSelectedJobId(job.id)}
               className={`px-3 py-1.5 text-xs font-medium rounded-sm cursor-pointer whitespace-nowrap ${
-                selectedJobId === job.id ? 'bg-white text-[#111827] shadow-xs' : 'text-[#667085]'
+                selectedJobId === job.id ? 'bg-white text-[#0C0E12] shadow-xs' : 'text-[#68707C]'
               }`}
             >
               {job.title}
@@ -306,7 +308,7 @@ export function CandidatesView({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-5 bg-white border border-[#E4E7EC] rounded-lg divide-y divide-[#E4E7EC]">
+        <div className="lg:col-span-5 bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] divide-y divide-[#E2DFD7]">
           {filteredCandidates.map((cand) => {
             const selected = activeCandidate?.id === cand.id;
             return (
@@ -318,24 +320,24 @@ export function CandidatesView({
                   setStatusMessage('');
                 }}
                 className={`w-full text-left px-4 py-4 flex items-start justify-between gap-3 transition-colors cursor-pointer ${
-                  selected ? 'bg-[#F0F5FA]' : 'hover:bg-[#F9FAFB]'
+                  selected ? 'bg-[#EFECE5]' : 'hover:bg-[#F9F8F5]'
                 }`}
               >
                 <div className="flex items-start gap-3 min-w-0">
                   <AvatarImg src={cand.avatarUrl} name={cand.fullName} sizeClass="w-10 h-10" />
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[#111827] truncate">{cand.fullName}</div>
-                    <div className="text-xs text-[#475467] truncate">{cand.headline}</div>
-                    <div className="mt-1 text-xs text-[#667085]">
+                    <div className="text-sm font-semibold text-[#0C0E12] truncate">{cand.fullName}</div>
+                    <div className="text-xs text-[#434B56] truncate">{cand.headline}</div>
+                    <div className="mt-1 text-xs text-[#68707C]">
                       {cand.sourcePlatform} · {cand.experienceYears} yrs · {cand.location}
                     </div>
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="font-mono text-sm font-semibold tabular-nums text-[#0F4C81]">
+                  <div className="font-mono text-sm font-semibold tabular-nums text-[#0C0E12]">
                     {cand.matchScore}%
                   </div>
-                  <div className="mt-0.5 text-[11px] text-[#667085] capitalize">
+                  <div className="mt-0.5 text-[11px] text-[#68707C] capitalize">
                     {cand.humanDecision.replace(/_/g, ' ')}
                   </div>
                 </div>
@@ -344,31 +346,31 @@ export function CandidatesView({
           })}
         </div>
 
-        <div className="lg:col-span-7 bg-white border border-[#E4E7EC] rounded-lg p-6 space-y-6">
+        <div className="lg:col-span-7 bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-6 space-y-6">
           {!activeCandidate ? (
-            <p className="text-sm text-[#667085]">Select a candidate to inspect details and record a human review.</p>
+            <p className="text-sm text-[#68707C]">Select a candidate to inspect details and record a human review.</p>
           ) : (
             <>
-              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-[#E4E7EC] pb-5">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-[#E2DFD7] pb-5">
                 <div className="flex items-start gap-4">
                   <AvatarImg src={activeCandidate.avatarUrl} name={activeCandidate.fullName} sizeClass="w-14 h-14" />
                   <div>
-                    <h2 className="font-display text-2xl font-semibold text-[#111827]">
+                    <h2 className="font-display text-[26px] font-medium text-[#0C0E12]">
                       {activeCandidate.fullName}
                     </h2>
-                    <p className="text-sm text-[#475467]">{activeCandidate.headline}</p>
-                    <p className="mt-1 text-xs text-[#667085]">
+                    <p className="text-sm text-[#434B56]">{activeCandidate.headline}</p>
+                    <p className="mt-1 text-xs text-[#68707C]">
                       Role: {activeCandidate.targetJobTitle} · Source: {activeCandidate.sourcePlatform} ·{' '}
                       {activeCandidate.verificationStatus === 'zkp_verified' ? 'ZKP verified' : 'Verification ' + activeCandidate.verificationStatus}
                     </p>
                   </div>
                 </div>
                 <div className="text-left sm:text-right shrink-0">
-                  <div className="font-mono text-2xl font-semibold text-[#0F4C81] tabular-nums">
+                  <div className="font-mono text-2xl font-semibold text-[#0C0E12] tabular-nums">
                     {activeCandidate.matchScore}% match
                   </div>
                   {activeCandidate.assessmentScore !== undefined ? (
-                    <div className="text-xs text-[#15803D] tabular-nums mt-0.5">
+                    <div className="text-xs text-[#0E6245] tabular-nums mt-0.5">
                       Tech assessment: {activeCandidate.assessmentScore}/100
                     </div>
                   ) : null}
@@ -377,20 +379,20 @@ export function CandidatesView({
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                  <h3 className="text-xs font-semibold text-[#111827] mb-2">Past experience snapshot</h3>
-                  <p className="text-xs text-[#475467] leading-relaxed">{activeCandidate.experienceSummary}</p>
-                  <h3 className="text-xs font-semibold text-[#111827] mt-4 mb-1.5">Skills</h3>
-                  <p className="text-xs text-[#475467]">{activeCandidate.skills.join(' · ') || 'None listed'}</p>
+                  <h3 className="text-xs font-semibold text-[#0C0E12] mb-2">Past experience snapshot</h3>
+                  <p className="text-xs text-[#434B56] leading-relaxed">{activeCandidate.experienceSummary}</p>
+                  <h3 className="text-xs font-semibold text-[#0C0E12] mt-4 mb-1.5">Skills</h3>
+                  <p className="text-xs text-[#434B56]">{activeCandidate.skills.join(' · ') || 'None listed'}</p>
                 </div>
                 <div>
-                  <h3 className="text-xs font-semibold text-[#111827] mb-1.5">Projects</h3>
-                  <ul className="space-y-1 text-xs text-[#475467] list-disc list-inside">
+                  <h3 className="text-xs font-semibold text-[#0C0E12] mb-1.5">Projects</h3>
+                  <ul className="space-y-1 text-xs text-[#434B56] list-disc list-inside">
                     {activeCandidate.projects.map((p) => (
                       <li key={p}>{p}</li>
                     ))}
                   </ul>
-                  <h3 className="text-xs font-semibold text-[#111827] mt-4 mb-1.5">Awards &amp; recognition</h3>
-                  <ul className="space-y-1 text-xs text-[#475467] list-disc list-inside">
+                  <h3 className="text-xs font-semibold text-[#0C0E12] mt-4 mb-1.5">Awards &amp; recognition</h3>
+                  <ul className="space-y-1 text-xs text-[#434B56] list-disc list-inside">
                     {(activeCandidate.awards.length ? activeCandidate.awards : ['None recorded']).map((a) => (
                       <li key={a}>{a}</li>
                     ))}
@@ -398,23 +400,28 @@ export function CandidatesView({
                 </div>
               </div>
 
-              <div className="pt-5 border-t border-[#E4E7EC]">
+              <AdvisoryRankBreakdown
+                candidate={activeCandidate}
+                requiredSkills={jobs.find((j) => j.id === activeCandidate.targetJobId)?.skills ?? []}
+              />
+
+              <div className="pt-5 border-t border-[#E2DFD7]">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#111827]">
-                    <Globe className="w-3.5 h-3.5 text-[#0F4C81]" />
+                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0C0E12]">
+                    <Globe className="w-3.5 h-3.5 text-[#0C0E12]" />
                     Weekly digital footprint
                   </div>
                   <button
                     type="button"
                     onClick={handleRefreshFootprint}
                     disabled={refreshingFootprint}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0F4C81] hover:underline cursor-pointer disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0C0E12] hover:underline cursor-pointer disabled:opacity-60"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${refreshingFootprint ? 'animate-spin' : ''}`} />
                     {refreshingFootprint ? 'Searching public web...' : 'Refresh footprint'}
                   </button>
                 </div>
-                <p className="text-xs text-[#475467] leading-relaxed">{activeCandidate.footprintSummary}</p>
+                <p className="text-xs text-[#434B56] leading-relaxed">{activeCandidate.footprintSummary}</p>
                 {activeCandidate.footprintSources && activeCandidate.footprintSources.length > 0 ? (
                   <div className="mt-2 flex flex-wrap gap-3">
                     {activeCandidate.footprintSources.map((src) => (
@@ -423,7 +430,7 @@ export function CandidatesView({
                         href={src.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] text-[#0F4C81] hover:underline"
+                        className="inline-flex items-center gap-1 text-[11px] text-[#0C0E12] hover:underline"
                       >
                         {src.title || 'Source'}
                         <ExternalLink className="w-3 h-3" />
@@ -433,16 +440,16 @@ export function CandidatesView({
                 ) : null}
               </div>
 
-              <div className="pt-5 border-t border-[#E4E7EC] grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="pt-5 border-t border-[#E2DFD7] grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#111827] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#0C0E12] mb-1.5">
                     Schedule interview slot
                   </label>
                   <div className="flex gap-2">
                     <select
                       value={selectedSlot}
                       onChange={(e) => setSelectedSlot(e.target.value)}
-                      className="flex-1 min-w-0 px-2.5 py-2 text-xs border border-[#E4E7EC] rounded-md bg-white"
+                      className="flex-1 min-w-0 px-2.5 py-2 text-xs border border-[#E2DFD7] rounded-md bg-white"
                     >
                       {INTERVIEW_SLOTS.map((slot) => (
                         <option key={slot} value={slot}>
@@ -453,14 +460,23 @@ export function CandidatesView({
                     <button
                       type="button"
                       onClick={handleScheduleInterview}
-                      className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-white bg-[#0F4C81] rounded-md hover:bg-[#0B3A63] whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <Calendar className="w-3.5 h-3.5" />
                       Book
                     </button>
                   </div>
                   {activeCandidate.interviewSlot ? (
-                    <p className="mt-1.5 text-xs text-[#15803D]">Booked: {activeCandidate.interviewSlot}</p>
+                    <div className="mt-1.5 flex items-center gap-3 text-xs">
+                      <span className="text-[#0E6245]">Booked: {activeCandidate.interviewSlot}</span>
+                      <button
+                        type="button"
+                        onClick={() => downloadInterviewIcs(activeCandidate.fullName, activeCandidate.targetJobTitle, activeCandidate.interviewSlot)}
+                        className="text-[#0C0E12] hover:underline cursor-pointer"
+                      >
+                        Download .ics invite
+                      </button>
+                    </div>
                   ) : null}
                 </div>
 
@@ -469,7 +485,7 @@ export function CandidatesView({
                     <button
                       type="button"
                       onClick={() => onSendAssessmentLink(activeCandidate)}
-                      className="px-3 py-2 text-xs font-medium text-[#111827] bg-white border border-[#E4E7EC] rounded-md hover:bg-[#F7F8FA] cursor-pointer"
+                      className="px-3 py-2 text-xs font-medium text-[#0C0E12] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#F4F3EF] cursor-pointer"
                     >
                       Send tech assessment link
                     </button>
@@ -477,23 +493,35 @@ export function CandidatesView({
                       type="button"
                       onClick={handleSmartOffer}
                       disabled={offerGenerating}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#0F4C81] bg-[#F0F5FA] border border-[#0F4C81]/20 rounded-md hover:bg-[#E1ECF6] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#0C0E12] bg-[#EFECE5] border border-[#0C0E12]/20 rounded-md hover:bg-[#E5E1D8] cursor-pointer"
                     >
                       <ShieldCheck className="w-3.5 h-3.5" />
                       {offerGenerating ? 'Generating...' : 'Smart offer letter'}
                     </button>
+                    {onHireCandidate ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await onHireCandidate(activeCandidate);
+                          setStatusMessage(`${activeCandidate.fullName} added to Employee onboarding with trainings & mandatory tasks.`);
+                        }}
+                        className="px-3 py-2 text-xs font-medium text-white bg-[#0E6245] rounded-md hover:bg-[#094A33] cursor-pointer"
+                      >
+                        Mark hired &amp; onboard
+                      </button>
+                    ) : null}
                   </div>
                   {activeCandidate.smartOfferHash ? (
-                    <p className="text-[11px] font-mono text-[#667085] truncate">
+                    <p className="text-[11px] font-mono text-[#68707C] truncate">
                       Offer hash: {activeCandidate.smartOfferHash}
                     </p>
                   ) : null}
                 </div>
               </div>
 
-              <div className="pt-5 border-t border-[#E4E7EC] space-y-3">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111827]">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#15803D]" />
+              <div className="pt-5 border-t border-[#E2DFD7] space-y-3">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0C0E12]">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#0E6245]" />
                   Human-in-the-loop decision (no AI auto-rejection)
                 </div>
                 <textarea
@@ -501,33 +529,33 @@ export function CandidatesView({
                   onChange={(e) => setDecisionNote(e.target.value)}
                   rows={2}
                   placeholder="Enter recruiter reasoning or interview feedback (required for rejection)..."
-                  className="w-full px-3 py-2 text-xs border border-[#E4E7EC] rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20"
+                  className="w-full px-3 py-2 text-xs border border-[#E2DFD7] rounded-md focus:outline-none focus:ring-2 focus:ring-[#0C0E12]/20"
                 />
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => handleHumanDecision('shortlisted')}
-                    className="px-3 py-1.5 text-xs font-medium text-white bg-[#15803D] rounded-md hover:bg-[#166534] cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-medium text-white bg-[#0E6245] rounded-md hover:bg-[#094A33] cursor-pointer"
                   >
                     Approve &amp; shortlist
                   </button>
                   <button
                     type="button"
                     onClick={() => handleHumanDecision('on_hold')}
-                    className="px-3 py-1.5 text-xs font-medium text-[#475467] bg-white border border-[#E4E7EC] rounded-md hover:bg-[#F7F8FA] cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-medium text-[#434B56] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#F4F3EF] cursor-pointer"
                   >
                     Hold for review
                   </button>
                   <button
                     type="button"
                     onClick={() => handleHumanDecision('rejected')}
-                    className="px-3 py-1.5 text-xs font-medium text-[#B91C1C] bg-white border border-[#E4E7EC] rounded-md hover:bg-[#FEF2F2] cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-medium text-[#9E2A2B] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#FEF2F2] cursor-pointer"
                   >
                     Human reject
                   </button>
                 </div>
                 {activeCandidate.humanDecisionNote ? (
-                  <p className="text-xs text-[#667085]">
+                  <p className="text-xs text-[#68707C]">
                     Latest note: {activeCandidate.humanDecisionNote}
                   </p>
                 ) : null}
@@ -538,28 +566,28 @@ export function CandidatesView({
       </div>
 
       {/* Resume vault table */}
-      <div className="bg-white border border-[#E4E7EC] rounded-lg overflow-x-auto">
-        <div className="px-5 py-4 border-b border-[#E4E7EC]">
-          <h2 className="text-sm font-semibold text-[#111827]">
+      <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] overflow-x-auto">
+        <div className="px-5 py-4 border-b border-[#E2DFD7]">
+          <h2 className="text-sm font-semibold text-[#0C0E12]">
             Uploaded resume vault ({jobResumes.length})
           </h2>
         </div>
         <table className="w-full text-xs">
           <thead>
-            <tr className="border-b border-[#E4E7EC] text-left text-[#667085]">
+            <tr className="border-b border-[#E2DFD7] text-left text-[#68707C]">
               <th className="px-5 py-3 font-medium">File</th>
               <th className="px-4 py-3 font-medium">Candidate</th>
               <th className="px-4 py-3 font-medium">Extracted skills</th>
               <th className="px-5 py-3 font-medium">SHA-256 fingerprint</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E4E7EC]">
+          <tbody className="divide-y divide-[#E2DFD7]">
             {jobResumes.map((r) => (
               <tr key={r.id}>
-                <td className="px-5 py-3 font-medium text-[#111827]">{r.fileName}</td>
-                <td className="px-4 py-3 text-[#475467]">{r.extractedName}</td>
-                <td className="px-4 py-3 text-[#667085]">{r.skills.join(' · ')}</td>
-                <td className="px-5 py-3 font-mono text-[#667085] truncate max-w-[220px]">
+                <td className="px-5 py-3 font-medium text-[#0C0E12]">{r.fileName}</td>
+                <td className="px-4 py-3 text-[#434B56]">{r.extractedName}</td>
+                <td className="px-4 py-3 text-[#68707C]">{r.skills.join(' · ')}</td>
+                <td className="px-5 py-3 font-mono text-[#68707C] truncate max-w-[220px]">
                   {r.sha256Hash}
                 </td>
               </tr>
@@ -570,3 +598,105 @@ export function CandidatesView({
     </div>
   );
 }
+
+function downloadInterviewIcs(candidateName: string, jobTitle: string, slotLabel: string) {
+  const start = new Date(Date.now() + 3 * 86400000);
+  start.setHours(10, 30, 0, 0);
+  const end = new Date(start.getTime() + 45 * 60000);
+  const toIcs = (d: Date) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//humiOS//Interview Scheduler//EN',
+    'BEGIN:VEVENT',
+    `UID:${Date.now()}@humios.local`,
+    `DTSTAMP:${toIcs(new Date())}`,
+    `DTSTART:${toIcs(start)}`,
+    `DTEND:${toIcs(end)}`,
+    `SUMMARY:Interview: ${candidateName} — ${jobTitle}`,
+    `DESCRIPTION:Scheduled via humiOS ERM (${slotLabel}). Human panel review required.`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `interview-${candidateName.toLowerCase().replace(/\s+/g, '-')}.ics`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function AdvisoryRankBreakdown({
+  candidate,
+  requiredSkills,
+}: {
+  candidate: CandidateRecord;
+  requiredSkills: string[];
+}) {
+  const [data, setData] = useState<{
+    advisoryScore: number;
+    breakdown: { skillCoverage: number; experienceAlignment: number; assessmentSignal: number; matchedSkills: string[] };
+    note: string;
+  } | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function compute() {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/ai/rank', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jobTitle: candidate.targetJobTitle,
+          requiredSkills: requiredSkills.length ? requiredSkills : candidate.skills.slice(0, 4),
+          candidateSkills: candidate.skills,
+          experienceYears: candidate.experienceYears,
+          assessmentScore: candidate.assessmentScore,
+        }),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as typeof data;
+        setData(json);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="pt-4 border-t border-[#E2DFD7] space-y-2">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold text-[#0C0E12]">Advisory ranking breakdown</span>
+        <button
+          type="button"
+          onClick={() => void compute()}
+          disabled={loading}
+          className="text-xs font-medium text-[#0C0E12] hover:underline cursor-pointer"
+        >
+          {loading ? 'Calculating...' : 'Run live score breakdown'}
+        </button>
+      </div>
+      {data ? (
+        <div className="grid grid-cols-3 gap-3 text-xs pt-1 tabular-nums">
+          <div className="p-2.5 bg-[#F4F3EF] rounded-md border border-[#E2DFD7]">
+            <div className="text-[#68707C]">Skills</div>
+            <div className="font-mono font-semibold text-[#0C0E12]">{data.breakdown.skillCoverage}%</div>
+          </div>
+          <div className="p-2.5 bg-[#F4F3EF] rounded-md border border-[#E2DFD7]">
+            <div className="text-[#68707C]">Experience</div>
+            <div className="font-mono font-semibold text-[#0C0E12]">{data.breakdown.experienceAlignment}%</div>
+          </div>
+          <div className="p-2.5 bg-[#F4F3EF] rounded-md border border-[#E2DFD7]">
+            <div className="text-[#68707C]">Assessment</div>
+            <div className="font-mono font-semibold text-[#0C0E12]">{data.breakdown.assessmentSignal}%</div>
+          </div>
+          <div className="col-span-3 text-[11px] text-[#68707C]">
+            Matched skills: {data.breakdown.matchedSkills.join(', ') || 'none directly matched'} · {data.note}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+

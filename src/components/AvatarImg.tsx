@@ -18,7 +18,7 @@ export function AvatarImg({ src, name, sizeClass = 'w-9 h-9' }: AvatarImgProps) 
   if (!src || failed) {
     return (
       <div
-        className={`${sizeClass} rounded-md bg-[#E8EEF4] text-[#0F4C81] font-medium text-xs flex items-center justify-center shrink-0 select-none`}
+        className={`${sizeClass} rounded-md bg-[#E8EEF4] text-[#0C0E12] font-medium text-xs flex items-center justify-center shrink-0 select-none`}
         aria-label={name}
       >
         {initials || '?'}
@@ -32,7 +32,7 @@ export function AvatarImg({ src, name, sizeClass = 'w-9 h-9' }: AvatarImgProps) 
       alt={name}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
-      className={`${sizeClass} rounded-md object-cover object-top shrink-0 border border-[#E4E7EC]`}
+      className={`${sizeClass} rounded-md object-cover object-top shrink-0 border border-[#E2DFD7]`}
     />
   );
 }

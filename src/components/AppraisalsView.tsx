@@ -36,74 +36,74 @@ export function AppraisalsView({
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-[#E4E7EC] pb-5">
-        <p className="text-xs text-[#667085] mb-1">
+      <div className="border-b border-[#E2DFD7] pb-5">
+        <p className="text-xs text-[#68707C] mb-1">
           Annual goal setting, self-reviews &amp; manager calibration
         </p>
-        <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111827]">
+        <h1 className="font-display text-[32px] font-medium tracking-tight text-[#0C0E12]">
           Performance &amp; appraisals
         </h1>
       </div>
 
-      <form onSubmit={handleCreateGoal} className="bg-white border border-[#E4E7EC] rounded-lg p-5 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+      <form onSubmit={handleCreateGoal} className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-5 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
         <label className="md:col-span-3 block">
-          <span className="text-xs text-[#475467]">Employee name</span>
+          <span className="text-xs text-[#434B56]">Employee name</span>
           <input
             value={employeeName}
             onChange={(e) => setEmployeeName(e.target.value)}
             required
             placeholder="e.g. Karthik Subramanian"
-            className="mt-1 w-full px-3 py-2 text-xs border border-[#E4E7EC] rounded-md"
+            className="mt-1 w-full px-3 py-2 text-xs border border-[#E2DFD7] rounded-md"
           />
         </label>
         <label className="md:col-span-7 block">
-          <span className="text-xs text-[#475467]">Annual goal / OKR</span>
+          <span className="text-xs text-[#434B56]">Annual goal / OKR</span>
           <input
             value={goalSummary}
             onChange={(e) => setGoalSummary(e.target.value)}
             required
             placeholder="Define measurable objective for the appraisal cycle"
-            className="mt-1 w-full px-3 py-2 text-xs border border-[#E4E7EC] rounded-md"
+            className="mt-1 w-full px-3 py-2 text-xs border border-[#E2DFD7] rounded-md"
           />
         </label>
-        <button type="submit" className="md:col-span-2 px-4 py-2 text-xs font-medium text-white bg-[#0F4C81] rounded-md hover:bg-[#0B3A63] cursor-pointer">
+        <button type="submit" className="md:col-span-2 px-4 py-2 text-xs font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] cursor-pointer">
           Assign goal
         </button>
       </form>
 
       <div className="space-y-4">
         {appraisals.map((a) => (
-          <div key={a.id} className="bg-white border border-[#E4E7EC] rounded-lg p-5 space-y-4">
+          <div key={a.id} className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <div className="text-base font-semibold text-[#111827]">{a.employeeName}</div>
-                <div className="text-xs text-[#667085]">
-                  {a.cycle} · Rating: <span className="capitalize text-[#111827] font-medium">{a.rating.replace(/_/g, ' ')}</span>
+                <div className="text-base font-semibold text-[#0C0E12]">{a.employeeName}</div>
+                <div className="text-xs text-[#68707C]">
+                  {a.cycle} · Rating: <span className="capitalize text-[#0C0E12] font-medium">{a.rating.replace(/_/g, ' ')}</span>
                 </div>
               </div>
-              <div className="font-mono text-sm font-semibold tabular-nums text-[#0F4C81]">
+              <div className="font-mono text-sm font-semibold tabular-nums text-[#0C0E12]">
                 {a.goalProgress}% complete
               </div>
             </div>
-            <p className="text-sm text-[#475467]">{a.goalSummary}</p>
-            <div className="w-full h-2 bg-[#ECEFF3] rounded-full overflow-hidden">
-              <div className="h-full bg-[#0F4C81]" style={{ width: `${a.goalProgress}%` }} />
+            <p className="text-sm text-[#434B56]">{a.goalSummary}</p>
+            <div className="w-full h-2 bg-[#EAE8E1] rounded-full overflow-hidden">
+              <div className="h-full bg-[#0C0E12]" style={{ width: `${a.goalProgress}%` }} />
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs pt-2 border-t border-[#E4E7EC]">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs pt-2 border-t border-[#E2DFD7]">
               <div>
-                <div className="font-semibold text-[#111827] mb-1">Self-review</div>
-                <p className="text-[#475467]">{a.selfReview || 'Not submitted yet.'}</p>
+                <div className="font-semibold text-[#0C0E12] mb-1">Self-review</div>
+                <p className="text-[#434B56]">{a.selfReview || 'Not submitted yet.'}</p>
               </div>
               <div>
-                <div className="font-semibold text-[#111827] mb-1">Manager review</div>
-                <p className="text-[#475467]">{a.managerReview || 'Pending manager review.'}</p>
+                <div className="font-semibold text-[#0C0E12] mb-1">Manager review</div>
+                <p className="text-[#434B56]">{a.managerReview || 'Pending manager review.'}</p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
                 type="button"
                 onClick={() => onUpdateAppraisal(a.id, { goalProgress: Math.min(100, a.goalProgress + 10) })}
-                className="text-xs font-medium text-[#0F4C81] hover:underline cursor-pointer"
+                className="text-xs font-medium text-[#0C0E12] hover:underline cursor-pointer"
               >
                 +10% progress
               </button>
@@ -114,25 +114,25 @@ export function AppraisalsView({
                   setManagerNote(a.managerReview);
                   setRating(a.rating === 'pending' ? 'meets' : a.rating);
                 }}
-                className="text-xs text-[#475467] hover:text-[#111827] cursor-pointer"
+                className="text-xs text-[#434B56] hover:text-[#0C0E12] cursor-pointer"
               >
                 Record manager appraisal
               </button>
             </div>
             {editingId === a.id ? (
-              <div className="pt-3 border-t border-[#E4E7EC] space-y-3">
+              <div className="pt-3 border-t border-[#E2DFD7] space-y-3">
                 <textarea
                   value={managerNote}
                   onChange={(e) => setManagerNote(e.target.value)}
                   rows={2}
                   placeholder="Manager review commentary..."
-                  className="w-full px-3 py-2 text-xs border border-[#E4E7EC] rounded-md"
+                  className="w-full px-3 py-2 text-xs border border-[#E2DFD7] rounded-md"
                 />
                 <div className="flex flex-wrap items-center gap-3">
                   <select
                     value={rating}
                     onChange={(e) => setRating(e.target.value as AppraisalRecord['rating'])}
-                    className="px-3 py-1.5 text-xs border border-[#E4E7EC] rounded-md bg-white"
+                    className="px-3 py-1.5 text-xs border border-[#E2DFD7] rounded-md bg-white"
                   >
                     <option value="exceeds">Exceeds expectations</option>
                     <option value="meets">Meets expectations</option>
@@ -144,7 +144,7 @@ export function AppraisalsView({
                       await onUpdateAppraisal(a.id, { managerReview: managerNote, rating });
                       setEditingId(null);
                     }}
-                    className="px-3 py-1.5 text-xs font-medium text-white bg-[#0F4C81] rounded-md cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-medium text-white bg-[#0C0E12] rounded-md cursor-pointer"
                   >
                     Save appraisal
                   </button>

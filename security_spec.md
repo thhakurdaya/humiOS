@@ -1,4 +1,4 @@
-# Korsa Firestore Security Specification
+# humiOS Firestore Security Specification
 
 ## 1. Data Invariants
 1. All writes require `request.auth != null && request.auth.token.email_verified == true`.

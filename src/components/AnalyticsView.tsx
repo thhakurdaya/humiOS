@@ -48,26 +48,26 @@ export function AnalyticsView({ jobs, candidates, employees, appraisals }: Analy
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `korsa-hr-analytics-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `humios-hr-analytics-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E4E7EC] pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E2DFD7] pb-5">
         <div>
-          <p className="text-xs text-[#667085] mb-1">
+          <p className="text-xs text-[#68707C] mb-1">
             Customized HR analytics &amp; workforce trends
           </p>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111827]">
+          <h1 className="font-display text-[32px] font-medium tracking-tight text-[#0C0E12]">
             Analytics &amp; reports
           </h1>
         </div>
         <button
           type="button"
           onClick={downloadCsvReport}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#0F4C81] rounded-md hover:bg-[#0B3A63] whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" />
           Export CSV report
@@ -75,54 +75,78 @@ export function AnalyticsView({ jobs, candidates, employees, appraisals }: Analy
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#E4E7EC] rounded-lg p-5">
-          <div className="text-xs text-[#667085]">Avg candidate match</div>
-          <div className="mt-1 font-display text-3xl font-semibold tabular-nums text-[#111827]">{avgMatch}%</div>
+        <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-5">
+          <div className="text-xs text-[#68707C]">Avg candidate match</div>
+          <div className="mt-1 font-display text-[32px] font-medium tabular-nums text-[#0C0E12]">{avgMatch}%</div>
         </div>
-        <div className="bg-white border border-[#E4E7EC] rounded-lg p-5">
-          <div className="text-xs text-[#667085]">Open requisitions</div>
-          <div className="mt-1 font-display text-3xl font-semibold tabular-nums text-[#111827]">
+        <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-5">
+          <div className="text-xs text-[#68707C]">Open requisitions</div>
+          <div className="mt-1 font-display text-[32px] font-medium tabular-nums text-[#0C0E12]">
             {jobs.filter((j) => j.status === 'active').length}
           </div>
         </div>
-        <div className="bg-white border border-[#E4E7EC] rounded-lg p-5">
-          <div className="text-xs text-[#667085]">Active employees</div>
-          <div className="mt-1 font-display text-3xl font-semibold tabular-nums text-[#111827]">
+        <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-5">
+          <div className="text-xs text-[#68707C]">Active employees</div>
+          <div className="mt-1 font-display text-[32px] font-medium tabular-nums text-[#0C0E12]">
             {employees.filter((e) => e.status !== 'exited').length}
           </div>
         </div>
-        <div className="bg-white border border-[#E4E7EC] rounded-lg p-5">
-          <div className="text-xs text-[#667085]">Avg goal completion</div>
-          <div className="mt-1 font-display text-3xl font-semibold tabular-nums text-[#111827]">{avgGoal}%</div>
+        <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-5">
+          <div className="text-xs text-[#68707C]">Avg goal completion</div>
+          <div className="mt-1 font-display text-[32px] font-medium tabular-nums text-[#0C0E12]">{avgGoal}%</div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white border border-[#E4E7EC] rounded-lg p-5">
-          <h2 className="text-sm font-semibold text-[#111827] mb-4">Candidates by sourcing platform</h2>
+        <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-5">
+          <h2 className="text-sm font-semibold text-[#0C0E12] mb-4">Candidates by sourcing platform</h2>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={sourceData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E4E7EC" vertical={false} />
-                <XAxis dataKey="platform" tick={{ fontSize: 11, fill: '#475467' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#475467' }} />
-                <Tooltip />
-                <Bar dataKey="count" fill="#0F4C81" radius={[4, 4, 0, 0]} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2DFD7" vertical={false} />
+                <XAxis dataKey="platform" tick={{ fontSize: 11, fill: '#434B56' }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#434B56' }} />
+                <Tooltip
+                  cursor={{ fill: 'rgba(12, 14, 18, 0.04)' }}
+                  contentStyle={{
+                    background: '#0C0E12',
+                    border: 'none',
+                    borderRadius: '6px',
+                    color: '#FFFFFF',
+                    fontSize: '12px',
+                    padding: '8px 12px',
+                  }}
+                  itemStyle={{ color: '#FFFFFF' }}
+                  labelStyle={{ color: 'rgba(255,255,255,0.65)', marginBottom: '2px' }}
+                />
+                <Bar dataKey="count" fill="#0C0E12" radius={[3, 3, 0, 0]} maxBarSize={44} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="bg-white border border-[#E4E7EC] rounded-lg p-5">
-          <h2 className="text-sm font-semibold text-[#111827] mb-4">Active headcount by department</h2>
+        <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-5">
+          <h2 className="text-sm font-semibold text-[#0C0E12] mb-4">Active headcount by department</h2>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={deptData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E4E7EC" vertical={false} />
-                <XAxis dataKey="department" tick={{ fontSize: 11, fill: '#475467' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#475467' }} />
-                <Tooltip />
-                <Bar dataKey="headcount" fill="#3B6E9C" radius={[4, 4, 0, 0]} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2DFD7" vertical={false} />
+                <XAxis dataKey="department" tick={{ fontSize: 11, fill: '#434B56' }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#434B56' }} />
+                <Tooltip
+                  cursor={{ fill: 'rgba(12, 14, 18, 0.04)' }}
+                  contentStyle={{
+                    background: '#0C0E12',
+                    border: 'none',
+                    borderRadius: '6px',
+                    color: '#FFFFFF',
+                    fontSize: '12px',
+                    padding: '8px 12px',
+                  }}
+                  itemStyle={{ color: '#FFFFFF' }}
+                  labelStyle={{ color: 'rgba(255,255,255,0.65)', marginBottom: '2px' }}
+                />
+                <Bar dataKey="headcount" fill="#0E6245" radius={[3, 3, 0, 0]} maxBarSize={44} />
               </BarChart>
             </ResponsiveContainer>
           </div>

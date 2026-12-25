@@ -4,6 +4,7 @@ import {
   Briefcase,
   CalendarCheck,
   FileCheck2,
+  GraduationCap,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -21,6 +22,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   limit,
   query,
@@ -41,12 +43,14 @@ import { DocumentsView } from './components/DocumentsView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ExitPortalView } from './components/ExitPortalView';
 import { JobsView } from './components/JobsView';
+import { LearningView } from './components/LearningView';
 import { LifecycleView } from './components/LifecycleView';
 import { OverviewView } from './components/OverviewView';
 import { PayrollView } from './components/PayrollView';
 import { RecruiterAssistantView } from './components/RecruiterAssistantView';
 import { SettingsAndGuideView } from './components/SettingsAndGuideView';
-import { SignInScreen } from './components/SignInScreen';
+import { HumiOSMark, SignInScreen } from './components/SignInScreen';
+import { StandaloneAssessmentPage } from './components/StandaloneAssessmentPage';
 import {
   ASSETS,
   INITIAL_ORG_SETTINGS,
@@ -59,7 +63,10 @@ import {
   SEED_EMPLOYEES,
   SEED_JOBS,
   SEED_LEAVES,
+  SEED_MANDATORY_TASKS,
   SEED_RESUMES,
+  SEED_TRAINING_COMPLETIONS,
+  SEED_TRAININGS,
 } from './data/seedData';
 import {
   ADMIN_EMAIL,
@@ -80,62 +87,135 @@ import type {
   EmployeeRecord,
   JobRecord,
   LeaveRecord,
+  MandatoryTask,
   NavSection,
   OrgSettingsState,
   Persona,
   ResumeVaultItem,
+  TrainingCompletion,
+  TrainingCourse,
 } from './types';
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-const NAV_GROUPS: Array<{
-  heading: string;
-  items: Array<{ id: NavSection; label: string; icon: typeof LayoutDashboard }>;
-}> = [
-  {
-    heading: 'Workspace',
-    items: [
-      { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-      { id: 'analytics', label: 'Analytics & reports', icon: BarChart3 },
-    ],
-  },
-  {
-    heading: 'Hiring & AI',
-    items: [
-      { id: 'jobs', label: 'Job openings', icon: Briefcase },
-      { id: 'candidates', label: 'Ranked candidates', icon: Users },
-      { id: 'assessments', label: 'Tech assessments', icon: UserCheck },
-      { id: 'ai_assistant', label: 'Recruiter AI', icon: Bot },
-      { id: 'candidate_portal', label: 'Candidate portal', icon: MessageSquare },
-    ],
-  },
-  {
-    heading: 'People & ERM',
-    items: [
-      { id: 'lifecycle', label: 'Lifecycle & buddies', icon: Users },
-      { id: 'attendance', label: 'Time & attendance', icon: CalendarCheck },
-      { id: 'payroll', label: 'Leave & payroll', icon: Wallet },
-      { id: 'appraisals', label: 'Appraisals & goals', icon: Target },
-      { id: 'documents', label: 'Verification ledger', icon: FileCheck2 },
-      { id: 'exit_portal', label: 'Exit & alumni', icon: Shield },
-    ],
-  },
-  {
-    heading: 'Open Source',
-    items: [{ id: 'settings', label: 'Setup & dev guide', icon: Settings }],
-  },
+function toIso(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (value && typeof value === 'object' && 'toDate' in value && typeof (value as { toDate: () => Date }).toDate === 'function') {
+    return (value as { toDate: () => Date }).toDate().toISOString();
+  }
+  return new Date().toISOString();
+}
+
+const CANDIDATE_ALLOWED_SECTIONS: NavSection[] = [
+  'candidate_portal',
+  'jobs',
+  'assessments',
+  'documents',
 ];
+
+const EMPLOYEE_ALLOWED_SECTIONS: NavSection[] = [
+  'trainings',
+  'attendance',
+  'payroll',
+  'appraisals',
+  'documents',
+];
+
+const PERSONA_NAV_GROUPS: Record<
+  Persona,
+  Array<{
+    heading: string;
+    items: Array<{ id: NavSection; label: string; icon: typeof LayoutDashboard }>;
+  }>
+> = {
+  hr: [
+    {
+      heading: 'Workspace',
+      items: [{ id: 'overview', label: 'Overview', icon: LayoutDashboard }],
+    },
+    {
+      heading: 'Hiring',
+      items: [
+        { id: 'jobs', label: 'Job openings', icon: Briefcase },
+        { id: 'candidates', label: 'Ranked candidates', icon: Users },
+        { id: 'assessments', label: 'Tech assessments', icon: UserCheck },
+      ],
+    },
+    {
+      heading: 'People & Training',
+      items: [
+        { id: 'lifecycle', label: 'Lifecycle & buddies', icon: Users },
+        { id: 'trainings', label: 'Trainings & LMS', icon: GraduationCap },
+        { id: 'attendance', label: 'Time & attendance', icon: CalendarCheck },
+        { id: 'payroll', label: 'Leave & payroll', icon: Wallet },
+        { id: 'appraisals', label: 'Appraisals & goals', icon: Target },
+        { id: 'documents', label: 'Verification ledger', icon: FileCheck2 },
+        { id: 'exit_portal', label: 'Exit & alumni', icon: Shield },
+      ],
+    },
+  ],
+  candidate: [
+    {
+      heading: 'Candidate Portal',
+      items: [
+        { id: 'candidate_portal', label: 'Candidate portal', icon: MessageSquare },
+        { id: 'jobs', label: 'Job openings', icon: Briefcase },
+        { id: 'assessments', label: 'Tech assessments', icon: UserCheck },
+        { id: 'documents', label: 'Verification ledger', icon: FileCheck2 },
+      ],
+    },
+  ],
+  employee: [
+    {
+      heading: 'Employee Workspace',
+      items: [
+        { id: 'trainings', label: 'My training & tasks', icon: GraduationCap },
+        { id: 'attendance', label: 'Time & attendance', icon: CalendarCheck },
+        { id: 'payroll', label: 'Leave & payslips', icon: Wallet },
+        { id: 'appraisals', label: 'Appraisals & goals', icon: Target },
+        { id: 'documents', label: 'My documents', icon: FileCheck2 },
+      ],
+    },
+  ],
+  leadership: [
+    {
+      heading: 'Executive View',
+      items: [
+        { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+        { id: 'analytics', label: 'Analytics & reports', icon: BarChart3 },
+        { id: 'lifecycle', label: 'Org & lifecycle', icon: Users },
+        { id: 'appraisals', label: 'Appraisals & goals', icon: Target },
+        { id: 'trainings', label: 'Training compliance', icon: GraduationCap },
+      ],
+    },
+    {
+      heading: 'Governance',
+      items: [{ id: 'settings', label: 'Setup & dev guide', icon: Settings }],
+    },
+  ],
+  ai_agents: [
+    {
+      heading: 'AI Agents',
+      items: [
+        { id: 'ai_assistant', label: 'Recruiter AI', icon: Bot },
+        { id: 'candidates', label: 'Candidate insights', icon: Users },
+        { id: 'settings', label: 'Ollama & API setup', icon: Settings },
+      ],
+    },
+  ],
+};
 
 const PERSONA_OPTIONS: Array<{ id: Persona; label: string; home: NavSection }> = [
   { id: 'hr', label: 'HR & Recruiting', home: 'overview' },
   { id: 'candidate', label: 'Candidate', home: 'candidate_portal' },
+  { id: 'employee', label: 'Employee (Joined)', home: 'trainings' },
   { id: 'leadership', label: 'Leadership', home: 'analytics' },
   { id: 'ai_agents', label: 'AI Agents', home: 'ai_assistant' },
 ];
 
-function KorsaApp() {
+function HumiOSApp() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [previewMode, setPreviewMode] = useState(false);
@@ -144,7 +224,16 @@ function KorsaApp() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [persona, setPersona] = useState<Persona>('hr');
-  const [section, setSection] = useState<NavSection>('overview');
+  const [section, setSection] = useState<NavSection>('candidate_portal');
+  const [selectedRoleHint, setSelectedRoleHint] = useState<string>('');
+  const [assessmentParam, setAssessmentParam] = useState<string>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('assessment') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [remoteAssessment, setRemoteAssessment] = useState<AssessmentRecord | null>(null);
 
   const [jobs, setJobs] = useState<JobRecord[]>(SEED_JOBS);
   const [candidates, setCandidates] = useState<CandidateRecord[]>(SEED_CANDIDATES);
@@ -156,10 +245,17 @@ function KorsaApp() {
   const [appraisals, setAppraisals] = useState<AppraisalRecord[]>(SEED_APPRAISALS);
   const [documents, setDocuments] = useState<DocumentItem[]>(SEED_DOCUMENTS);
   const [feedback, setFeedback] = useState<AuditFeedbackItem[]>(SEED_AUDIT_FEEDBACK);
+  const [trainings, setTrainings] = useState<TrainingCourse[]>(SEED_TRAININGS);
+  const [completions, setCompletions] = useState<TrainingCompletion[]>(SEED_TRAINING_COMPLETIONS);
+  const [mandatoryTasks, setMandatoryTasks] = useState<MandatoryTask[]>(SEED_MANDATORY_TASKS);
   const [orgSettings, setOrgSettings] = useState<OrgSettingsState>(INITIAL_ORG_SETTINGS);
 
   const isAdmin = Boolean(user?.emailVerified && user.email === ADMIN_EMAIL);
   const isLiveCloud = Boolean(user && user.emailVerified);
+  const isJoinedMember = Boolean(
+    user && !isAdmin && employees.some((e) => e.ownerId === user.uid && e.status !== 'exited')
+  );
+  const isRestrictedUser = Boolean(user && !isAdmin);
   const displayName = user?.displayName || (persona === 'leadership' ? 'Martin Halvorsen' : 'Ananya Rao');
   const displayAvatar =
     user?.photoURL || (persona === 'leadership' ? ASSETS.leadershipAvatar : ASSETS.hrAvatar);
@@ -173,7 +269,45 @@ function KorsaApp() {
     return unsub;
   }, []);
 
-  // Load persisted Firestore documents once user is authenticated
+  // Enforce role-scoped views for signed-in non-admin users (joined employee vs candidate)
+  useEffect(() => {
+    if (!authReady || !user) return;
+    if (!isAdmin) {
+      if (isJoinedMember) {
+        setPersona('employee');
+        setSection((prev) => (EMPLOYEE_ALLOWED_SECTIONS.includes(prev) ? prev : 'trainings'));
+      } else {
+        setPersona('candidate');
+        setSection((prev) => (CANDIDATE_ALLOWED_SECTIONS.includes(prev) ? prev : 'candidate_portal'));
+      }
+    }
+  }, [authReady, user, isAdmin, isJoinedMember]);
+
+  // Hydrate shared ?assessment=<id> link from Firestore if signed in
+  useEffect(() => {
+    if (!assessmentParam || !authReady || !isLiveCloud) return;
+    const localMatch = assessments.find((a) => a.id === assessmentParam);
+    if (localMatch) {
+      setRemoteAssessment(localMatch);
+      return;
+    }
+    getDoc(doc(db, 'assessments', assessmentParam))
+      .then((snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as Omit<AssessmentRecord, 'id' | 'createdAt'> & { createdAt?: unknown };
+          setRemoteAssessment({
+            ...data,
+            id: snap.id,
+            createdAt: toIso(data.createdAt),
+          });
+        }
+      })
+      .catch(() => {
+        // Leave fallback view using URL assessmentId
+      });
+  }, [assessmentParam, authReady, isLiveCloud, assessments]);
+
+  // Load persisted Firestore documents for all ERM modules once authenticated
   useEffect(() => {
     if (!authReady || !user || !user.emailVerified) return;
     const uid = user.uid;
@@ -183,29 +317,211 @@ function KorsaApp() {
         const jobsQuery = isAdmin
           ? query(collection(db, 'jobs'), limit(40))
           : query(collection(db, 'jobs'), where('status', '==', 'active'), limit(40));
-        const jobsSnap = await getDocs(jobsQuery);
+        const candQuery = isAdmin
+          ? query(collection(db, 'candidates'), limit(50))
+          : query(collection(db, 'candidates'), where('ownerId', '==', uid), limit(50));
+        const assessQuery = isAdmin
+          ? query(collection(db, 'assessments'), limit(50))
+          : query(collection(db, 'assessments'), where('ownerId', '==', uid), limit(50));
+        const empQuery = isAdmin
+          ? query(collection(db, 'employees'), limit(50))
+          : query(collection(db, 'employees'), where('ownerId', '==', uid), limit(50));
+        const attQuery = isAdmin
+          ? query(collection(db, 'attendanceLogs'), limit(50))
+          : query(collection(db, 'attendanceLogs'), where('ownerId', '==', uid), limit(50));
+        const lvQuery = isAdmin
+          ? query(collection(db, 'leaveRequests'), limit(50))
+          : query(collection(db, 'leaveRequests'), where('ownerId', '==', uid), limit(50));
+        const aprQuery = isAdmin
+          ? query(collection(db, 'appraisals'), limit(50))
+          : query(collection(db, 'appraisals'), where('ownerId', '==', uid), limit(50));
+        const docQuery = isAdmin
+          ? query(collection(db, 'documents'), limit(50))
+          : query(collection(db, 'documents'), where('ownerId', '==', uid), limit(50));
+        const audQuery = isAdmin
+          ? query(collection(db, 'auditFeedback'), limit(50))
+          : query(collection(db, 'auditFeedback'), where('ownerId', '==', uid), limit(50));
+        const trnQuery = query(collection(db, 'trainings'), limit(50));
+        const cmpQuery = isAdmin
+          ? query(collection(db, 'trainingCompletions'), limit(100))
+          : query(collection(db, 'trainingCompletions'), where('ownerId', '==', uid), limit(100));
+        const taskQuery = isAdmin
+          ? query(collection(db, 'mandatoryTasks'), limit(50))
+          : query(collection(db, 'mandatoryTasks'), where('ownerId', '==', uid), limit(50));
+
+        const [
+          jobsSnap,
+          candSnap,
+          assessSnap,
+          empSnap,
+          attSnap,
+          lvSnap,
+          aprSnap,
+          docSnap,
+          audSnap,
+          trnSnap,
+          cmpSnap,
+          taskSnap,
+          settingsSnap,
+        ] = await Promise.all([
+          getDocs(jobsQuery),
+          getDocs(candQuery),
+          getDocs(assessQuery),
+          getDocs(empQuery),
+          getDocs(attQuery),
+          getDocs(lvQuery),
+          getDocs(aprQuery),
+          getDocs(docQuery),
+          getDocs(audQuery),
+          getDocs(trnQuery),
+          getDocs(cmpQuery),
+          getDocs(taskQuery),
+          getDoc(doc(db, 'orgSettings', 'default')),
+        ]);
+
         if (!jobsSnap.empty) {
           setJobs(
             jobsSnap.docs.map((d) => ({
               ...(d.data() as Omit<JobRecord, 'id' | 'createdAt'>),
               id: d.id,
-              createdAt: new Date().toISOString(),
+              createdAt: toIso(d.data().createdAt),
             }))
           );
         }
 
-        const candQuery = isAdmin
-          ? query(collection(db, 'candidates'), limit(50))
-          : query(collection(db, 'candidates'), where('ownerId', '==', uid), limit(50));
-        const candSnap = await getDocs(candQuery);
         if (!candSnap.empty) {
-          setCandidates(
-            candSnap.docs.map((d) => ({
-              ...(d.data() as Omit<CandidateRecord, 'id' | 'createdAt'>),
+          const loadedCands = candSnap.docs.map((d) => ({
+            ...(d.data() as Omit<CandidateRecord, 'id' | 'createdAt'>),
+            id: d.id,
+            createdAt: toIso(d.data().createdAt),
+          }));
+          setCandidates(loadedCands);
+
+          const resumeLists = await Promise.all(
+            loadedCands.slice(0, 15).map((c) =>
+              getDocs(query(collection(db, 'candidates', c.id, 'resumes'), limit(10)))
+                .then((rs) =>
+                  rs.docs.map((rd) => ({
+                    ...(rd.data() as Omit<ResumeVaultItem, 'id' | 'createdAt'>),
+                    id: rd.id,
+                    createdAt: toIso(rd.data().createdAt),
+                  }))
+                )
+                .catch(() => [] as ResumeVaultItem[])
+            )
+          );
+          const mergedResumes = resumeLists.flat();
+          if (mergedResumes.length > 0) {
+            setResumes(mergedResumes);
+          }
+        }
+
+        if (!assessSnap.empty) {
+          setAssessments(
+            assessSnap.docs.map((d) => ({
+              ...(d.data() as Omit<AssessmentRecord, 'id' | 'createdAt'>),
               id: d.id,
-              createdAt: new Date().toISOString(),
+              createdAt: toIso(d.data().createdAt),
             }))
           );
+        }
+
+        if (!empSnap.empty) {
+          setEmployees(
+            empSnap.docs.map((d) => ({
+              ...(d.data() as Omit<EmployeeRecord, 'id'>),
+              id: d.id,
+            }))
+          );
+        }
+
+        if (!attSnap.empty) {
+          setAttendance(
+            attSnap.docs.map((d) => ({
+              ...(d.data() as Omit<AttendanceRecord, 'id'>),
+              id: d.id,
+            }))
+          );
+        }
+
+        if (!lvSnap.empty) {
+          setLeaves(
+            lvSnap.docs.map((d) => ({
+              ...(d.data() as Omit<LeaveRecord, 'id'>),
+              id: d.id,
+            }))
+          );
+        }
+
+        if (!aprSnap.empty) {
+          setAppraisals(
+            aprSnap.docs.map((d) => ({
+              ...(d.data() as Omit<AppraisalRecord, 'id'>),
+              id: d.id,
+            }))
+          );
+        }
+
+        if (!docSnap.empty) {
+          setDocuments(
+            docSnap.docs.map((d) => ({
+              ...(d.data() as Omit<DocumentItem, 'id' | 'createdAt'>),
+              id: d.id,
+              createdAt: toIso(d.data().createdAt),
+            }))
+          );
+        }
+
+        if (!audSnap.empty) {
+          setFeedback(
+            audSnap.docs.map((d) => ({
+              ...(d.data() as Omit<AuditFeedbackItem, 'id' | 'createdAt'>),
+              id: d.id,
+              createdAt: toIso(d.data().createdAt),
+            }))
+          );
+        }
+
+        if (!trnSnap.empty) {
+          setTrainings(
+            trnSnap.docs.map((d) => ({
+              ...(d.data() as Omit<TrainingCourse, 'id' | 'createdAt'>),
+              id: d.id,
+              createdAt: toIso(d.data().createdAt),
+            }))
+          );
+        }
+
+        if (!cmpSnap.empty) {
+          setCompletions(
+            cmpSnap.docs.map((d) => ({
+              ...(d.data() as Omit<TrainingCompletion, 'id' | 'completedAt'>),
+              id: d.id,
+              completedAt: toIso(d.data().completedAt),
+            }))
+          );
+        }
+
+        if (!taskSnap.empty) {
+          setMandatoryTasks(
+            taskSnap.docs.map((d) => ({
+              ...(d.data() as Omit<MandatoryTask, 'id'>),
+              id: d.id,
+            }))
+          );
+        }
+
+        if (settingsSnap.exists()) {
+          const s = settingsSnap.data() as Partial<OrgSettingsState>;
+          setOrgSettings((prev) => ({
+            ...prev,
+            orgName: s.orgName ?? prev.orgName,
+            blockchainEnabled: s.blockchainEnabled ?? prev.blockchainEnabled,
+            zkpEnabled: s.zkpEnabled ?? prev.zkpEnabled,
+            preferredAiModel: s.preferredAiModel ?? prev.preferredAiModel,
+            payrollProvider: s.payrollProvider ?? prev.payrollProvider,
+            staleJobDaysThreshold: s.staleJobDaysThreshold ?? prev.staleJobDaysThreshold,
+          }));
         }
       } catch (err) {
         console.warn('Cloud sync load fallback to starter state:', err);
@@ -302,19 +618,54 @@ function KorsaApp() {
 
   async function handleUpdateCandidate(id: string, patch: Partial<CandidateRecord>) {
     setCandidates((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
-    if (isLiveCloud && isAdmin) {
+    if (isLiveCloud) {
+      const allowedAdminKeys = new Set([
+        'targetJobTitle',
+        'headline',
+        'location',
+        'experienceYears',
+        'matchScore',
+        'skills',
+        'awards',
+        'projects',
+        'experienceSummary',
+        'humanDecision',
+        'humanDecisionNote',
+        'interviewSlot',
+        'assessmentScore',
+        'assessmentCompleted',
+        'footprintSummary',
+        'footprintUpdatedAt',
+        'verificationStatus',
+        'smartOfferHash',
+      ]);
+      const allowedMemberKeys = new Set([
+        'headline',
+        'location',
+        'skills',
+        'awards',
+        'projects',
+        'experienceSummary',
+        'verificationStatus',
+        'assessmentScore',
+        'assessmentCompleted',
+      ]);
+      const allowSet = isAdmin ? allowedAdminKeys : allowedMemberKeys;
+      const cleanPatch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+      for (const [key, val] of Object.entries(patch)) {
+        if (allowSet.has(key) && val !== undefined) {
+          cleanPatch[key] = val;
+        }
+      }
       try {
-        await updateDoc(doc(db, 'candidates', id), {
-          ...patch,
-          updatedAt: serverTimestamp(),
-        });
+        await updateDoc(doc(db, 'candidates', id), cleanPatch);
       } catch {
-        // Ignore updates to starter local seed IDs
+        // Ignore updates to starter local seed IDs not persisted in Firestore
       }
     }
   }
 
-  async function handleAddCandidate(input: Omit<CandidateRecord, 'id' | 'ownerId' | 'createdAt'>) {
+  async function handleAddCandidate(input: Omit<CandidateRecord, 'id' | 'ownerId' | 'createdAt'>): Promise<string> {
     const id = makeId('cand');
     const ownerId = user?.uid || 'preview-owner';
     const record: CandidateRecord = {
@@ -355,6 +706,7 @@ function KorsaApp() {
         handleFirestoreError(err, OperationType.CREATE, `candidates/${id}`);
       }
     }
+    return id;
   }
 
   async function handleAddResumeAndCandidate(payload: {
@@ -387,7 +739,7 @@ function KorsaApp() {
       ...prev,
     ]);
 
-    await handleAddCandidate({
+    const candidateId = await handleAddCandidate({
       targetJobId: payload.jobId,
       targetJobTitle: payload.jobTitle,
       fullName: payload.fullName,
@@ -408,13 +760,31 @@ function KorsaApp() {
       footprintUpdatedAt: new Date().toISOString(),
       verificationStatus: 'pending',
     });
+
+    if (isLiveCloud && user) {
+      try {
+        await setDoc(doc(db, 'candidates', candidateId, 'resumes', resumeId), {
+          ownerId: user.uid,
+          jobId: payload.jobId,
+          fileName: payload.fileName.slice(0, 180),
+          extractedName: payload.fullName.slice(0, 120),
+          extractedSummary: payload.experienceSummary.slice(0, 1200),
+          skills: payload.skills.slice(0, 25),
+          sha256Hash: payload.sha256Hash.slice(0, 128),
+          createdAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `candidates/${candidateId}/resumes/${resumeId}`);
+      }
+    }
   }
 
   async function handleCreateAssessment(candidate: CandidateRecord) {
     const id = makeId('assess');
+    const ownerId = user?.uid || 'preview-owner';
     const record: AssessmentRecord = {
       id,
-      ownerId: user?.uid || 'preview-owner',
+      ownerId,
       candidateId: candidate.id,
       candidateName: candidate.fullName,
       jobTitle: candidate.targetJobTitle,
@@ -423,22 +793,55 @@ function KorsaApp() {
     };
     setAssessments((prev) => [record, ...prev]);
     setSection('assessments');
+
+    if (isLiveCloud && user) {
+      try {
+        await setDoc(doc(db, 'assessments', id), {
+          ownerId: isAdmin ? candidate.ownerId || user.uid : user.uid,
+          candidateId: record.candidateId,
+          candidateName: record.candidateName.slice(0, 120),
+          jobTitle: record.jobTitle.slice(0, 140),
+          status: 'sent',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `assessments/${id}`);
+      }
+    }
   }
 
   async function handleSubmitAssessment(assessmentId: string, score: number, summary: string) {
-    let targetCandId = '';
+    let targetCandId = assessments.find((a) => a.id === assessmentId)?.candidateId || remoteAssessment?.candidateId || '';
+    const safeScore = Math.max(0, Math.min(100, Math.round(score)));
+    const safeSummary = summary.slice(0, 1500);
+
     setAssessments((prev) =>
       prev.map((a) => {
         if (a.id === assessmentId) {
           targetCandId = a.candidateId;
-          return { ...a, status: 'submitted', score, answersSummary: summary };
+          return { ...a, status: 'submitted', score: safeScore, answersSummary: safeSummary };
         }
         return a;
       })
     );
+
+    if (isLiveCloud) {
+      try {
+        await updateDoc(doc(db, 'assessments', assessmentId), {
+          status: 'submitted',
+          score: safeScore,
+          answersSummary: safeSummary,
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // Ignore updates to starter local seed IDs not persisted in Firestore
+      }
+    }
+
     if (targetCandId) {
       await handleUpdateCandidate(targetCandId, {
-        assessmentScore: score,
+        assessmentScore: safeScore,
         assessmentCompleted: true,
       });
     }
@@ -469,82 +872,268 @@ function KorsaApp() {
   }
 
   async function handleAddEmployee(emp: Omit<EmployeeRecord, 'id' | 'ownerId'>) {
-    setEmployees((prev) => [{ ...emp, id: makeId('emp'), ownerId: user?.uid || 'preview-owner' }, ...prev]);
+    const id = makeId('emp');
+    const ownerId = user?.uid || 'preview-owner';
+    setEmployees((prev) => [{ ...emp, id, ownerId }, ...prev]);
+
+    if (isLiveCloud && isAdmin) {
+      try {
+        await setDoc(doc(db, 'employees', id), {
+          ownerId,
+          fullName: emp.fullName.slice(0, 120),
+          roleTitle: emp.roleTitle.slice(0, 120),
+          department: emp.department.slice(0, 80),
+          managerName: (emp.managerName || '').slice(0, 120),
+          teamName: (emp.teamName || '').slice(0, 80),
+          buddyName: (emp.buddyName || '').slice(0, 120),
+          day30Progress: Math.max(0, Math.min(100, emp.day30Progress)),
+          status: emp.status,
+          startDate: emp.startDate.slice(0, 40),
+          personalEmailVerified: Boolean(emp.personalEmailVerified),
+          projects: (emp.projects || []).slice(0, 20),
+          prevEmployerStatus: emp.prevEmployerStatus || 'pending',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `employees/${id}`);
+      }
+    }
   }
 
   async function handleUpdateEmployee(id: string, patch: Partial<EmployeeRecord>) {
     setEmployees((prev) => prev.map((e) => (e.id === id ? { ...e, ...patch } : e)));
+    if (isLiveCloud) {
+      const allowedAdmin = new Set([
+        'fullName',
+        'roleTitle',
+        'department',
+        'managerName',
+        'teamName',
+        'buddyName',
+        'day30Progress',
+        'status',
+        'exitDate',
+        'alumniAccessUntil',
+        'personalEmailVerified',
+        'projects',
+        'prevEmployerStatus',
+      ]);
+      const allowedMember = new Set(['day30Progress', 'personalEmailVerified']);
+      const allowSet = isAdmin ? allowedAdmin : allowedMember;
+      const cleanPatch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+      for (const [key, val] of Object.entries(patch)) {
+        if (allowSet.has(key) && val !== undefined) {
+          cleanPatch[key] = val;
+        }
+      }
+      try {
+        await updateDoc(doc(db, 'employees', id), cleanPatch);
+      } catch {
+        // Ignore updates to starter local seed IDs
+      }
+    }
   }
 
   async function handleProcessExit(empId: string) {
     const today = new Date();
     const expiry = new Date(today.getTime() + 365 * 86400000);
-    setEmployees((prev) =>
-      prev.map((e) =>
-        e.id === empId
-          ? {
-              ...e,
-              status: 'exited',
-              exitDate: today.toISOString().slice(0, 10),
-              alumniAccessUntil: expiry.toISOString().slice(0, 10),
-              personalEmailVerified: false,
-            }
-          : e
-      )
-    );
+    const patch: Partial<EmployeeRecord> = {
+      status: 'exited',
+      exitDate: today.toISOString().slice(0, 10),
+      alumniAccessUntil: expiry.toISOString().slice(0, 10),
+      personalEmailVerified: false,
+    };
+    await handleUpdateEmployee(empId, patch);
   }
 
   async function handleClockIn(employeeName: string) {
+    const id = makeId('att');
+    const ownerId = user?.uid || 'preview-owner';
     const now = new Date();
-    setAttendance((prev) => [
-      {
-        id: makeId('att'),
-        ownerId: user?.uid || 'preview-owner',
-        employeeName,
-        date: now.toISOString().slice(0, 10),
-        checkIn: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
-        checkOut: '',
-        status: 'present',
-        reminderSent: false,
-      },
-      ...prev,
-    ]);
+    const record: AttendanceRecord = {
+      id,
+      ownerId,
+      employeeName,
+      date: now.toISOString().slice(0, 10),
+      checkIn: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+      checkOut: '',
+      status: 'present',
+      reminderSent: false,
+    };
+    setAttendance((prev) => [record, ...prev]);
+
+    if (isLiveCloud && user) {
+      try {
+        await setDoc(doc(db, 'attendanceLogs', id), {
+          ownerId: user.uid,
+          employeeName: record.employeeName.slice(0, 120),
+          date: record.date,
+          checkIn: record.checkIn,
+          checkOut: record.checkOut,
+          status: record.status,
+          reminderSent: false,
+          createdAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `attendanceLogs/${id}`);
+      }
+    }
   }
 
   async function handleSendReminder(id: string) {
     setAttendance((prev) => prev.map((r) => (r.id === id ? { ...r, reminderSent: true } : r)));
+    if (isLiveCloud && isAdmin) {
+      try {
+        await updateDoc(doc(db, 'attendanceLogs', id), { reminderSent: true });
+      } catch {
+        // Ignore updates to starter local seed IDs
+      }
+    }
   }
 
   async function handleAddLeave(lv: Omit<LeaveRecord, 'id' | 'ownerId'>) {
-    setLeaves((prev) => [{ ...lv, id: makeId('lv'), ownerId: user?.uid || 'preview-owner' }, ...prev]);
+    const id = makeId('lv');
+    const ownerId = user?.uid || 'preview-owner';
+    setLeaves((prev) => [{ ...lv, id, ownerId }, ...prev]);
+
+    if (isLiveCloud && user) {
+      try {
+        await setDoc(doc(db, 'leaveRequests', id), {
+          ownerId: user.uid,
+          employeeName: lv.employeeName.slice(0, 120),
+          leaveType: lv.leaveType,
+          startDate: lv.startDate,
+          endDate: lv.endDate,
+          days: Math.max(0.5, Math.min(180, lv.days)),
+          reason: (lv.reason || '').slice(0, 400),
+          status: 'pending',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `leaveRequests/${id}`);
+      }
+    }
   }
 
   async function handleUpdateLeaveStatus(id: string, status: LeaveRecord['status']) {
     setLeaves((prev) => prev.map((l) => (l.id === id ? { ...l, status } : l)));
+    if (isLiveCloud && isAdmin) {
+      try {
+        await updateDoc(doc(db, 'leaveRequests', id), {
+          status,
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // Ignore updates to starter local seed IDs
+      }
+    }
   }
 
   async function handleAddAppraisal(rec: Omit<AppraisalRecord, 'id' | 'ownerId'>) {
-    setAppraisals((prev) => [{ ...rec, id: makeId('apr'), ownerId: user?.uid || 'preview-owner' }, ...prev]);
+    const id = makeId('apr');
+    const ownerId = user?.uid || 'preview-owner';
+    setAppraisals((prev) => [{ ...rec, id, ownerId }, ...prev]);
+
+    if (isLiveCloud && user) {
+      try {
+        await setDoc(doc(db, 'appraisals', id), {
+          ownerId: user.uid,
+          employeeName: rec.employeeName.slice(0, 120),
+          cycle: rec.cycle.slice(0, 40),
+          goalSummary: rec.goalSummary.slice(0, 600),
+          goalProgress: Math.max(0, Math.min(100, rec.goalProgress)),
+          selfReview: (rec.selfReview || '').slice(0, 800),
+          managerReview: (rec.managerReview || '').slice(0, 800),
+          rating: rec.rating,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `appraisals/${id}`);
+      }
+    }
   }
 
   async function handleUpdateAppraisal(id: string, patch: Partial<AppraisalRecord>) {
     setAppraisals((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+    if (isLiveCloud) {
+      const allowedAdmin = new Set(['goalSummary', 'goalProgress', 'selfReview', 'managerReview', 'rating']);
+      const allowedMember = new Set(['goalProgress', 'selfReview']);
+      const allowSet = isAdmin ? allowedAdmin : allowedMember;
+      const cleanPatch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+      for (const [key, val] of Object.entries(patch)) {
+        if (allowSet.has(key) && val !== undefined) {
+          cleanPatch[key] = val;
+        }
+      }
+      try {
+        await updateDoc(doc(db, 'appraisals', id), cleanPatch);
+      } catch {
+        // Ignore updates to starter local seed IDs
+      }
+    }
   }
 
   async function handleAddDocument(docItem: Omit<DocumentItem, 'id' | 'ownerId' | 'createdAt'>) {
+    const id = makeId('doc');
+    const ownerId = user?.uid || 'preview-owner';
     setDocuments((prev) => [
       {
         ...docItem,
-        id: makeId('doc'),
-        ownerId: user?.uid || 'preview-owner',
+        id,
+        ownerId,
         createdAt: new Date().toISOString(),
       },
       ...prev,
     ]);
+
+    if (isLiveCloud && user) {
+      try {
+        await setDoc(doc(db, 'documents', id), {
+          ownerId: user.uid,
+          ownerName: docItem.ownerName.slice(0, 120),
+          docType: docItem.docType,
+          fileName: docItem.fileName.slice(0, 180),
+          sha256Hash: docItem.sha256Hash.slice(0, 128),
+          chainAnchored: Boolean(docItem.chainAnchored),
+          txReference: (docItem.txReference || '').slice(0, 128),
+          verificationStatus: docItem.verificationStatus,
+          fraudRiskNote: (docItem.fraudRiskNote || '').slice(0, 300),
+          postExitVisible: Boolean(docItem.postExitVisible),
+          createdAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `documents/${id}`);
+      }
+    }
   }
 
   async function handleUpdateDocument(id: string, patch: Partial<DocumentItem>) {
     setDocuments((prev) => prev.map((d) => (d.id === id ? { ...d, ...patch } : d)));
+    if (isLiveCloud && isAdmin) {
+      const allowedKeys = new Set([
+        'chainAnchored',
+        'txReference',
+        'verificationStatus',
+        'fraudRiskNote',
+        'postExitVisible',
+      ]);
+      const cleanPatch: Record<string, unknown> = {};
+      for (const [key, val] of Object.entries(patch)) {
+        if (allowedKeys.has(key) && val !== undefined) {
+          cleanPatch[key] = val;
+        }
+      }
+      if (Object.keys(cleanPatch).length > 0) {
+        try {
+          await updateDoc(doc(db, 'documents', id), cleanPatch);
+        } catch {
+          // Ignore updates to starter local seed IDs
+        }
+      }
+    }
   }
 
   async function handleLogFeedback(
@@ -598,11 +1187,173 @@ function KorsaApp() {
     }
   }
 
+  async function handleAddTraining(course: Omit<TrainingCourse, 'id' | 'ownerId' | 'createdAt'>) {
+    const id = makeId('trn');
+    const ownerId = user?.uid || 'preview-owner';
+    const record: TrainingCourse = {
+      ...course,
+      id,
+      ownerId,
+      createdAt: new Date().toISOString(),
+    };
+    setTrainings((prev) => [record, ...prev]);
+
+    if (isLiveCloud && isAdmin) {
+      const persistedVideoUrl = course.videoUrl && !course.videoUrl.startsWith('blob:') ? course.videoUrl : '';
+      try {
+        await setDoc(doc(db, 'trainings', id), {
+          ownerId,
+          title: record.title.slice(0, 160),
+          description: record.description.slice(0, 1000),
+          provider: record.provider,
+          category: record.category.slice(0, 60),
+          durationMinutes: Math.max(1, Math.min(5000, record.durationMinutes)),
+          mandatory: Boolean(record.mandatory),
+          dueDate: record.dueDate || '',
+          department: record.department.slice(0, 80),
+          externalUrl: record.externalUrl || '',
+          videoUrl: persistedVideoUrl,
+          fileName: (record.fileName || '').slice(0, 180),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `trainings/${id}`);
+      }
+    }
+  }
+
+  async function handleDeleteTraining(id: string) {
+    setTrainings((prev) => prev.filter((t) => t.id !== id));
+    if (isLiveCloud && isAdmin) {
+      try {
+        await deleteDoc(doc(db, 'trainings', id));
+      } catch {
+        // Ignore deletes on unpersisted starter records
+      }
+    }
+  }
+
+  async function handleCompleteTraining(trainingId: string, employeeName: string) {
+    if (completions.some((c) => c.trainingId === trainingId && c.employeeName === employeeName)) return;
+    const id = makeId('cmp');
+    const ownerId = user?.uid || 'preview-owner';
+    setCompletions((prev) => [
+      { id, ownerId, trainingId, employeeName, completedAt: new Date().toISOString() },
+      ...prev,
+    ]);
+
+    if (isLiveCloud && user) {
+      try {
+        await setDoc(doc(db, 'trainingCompletions', id), {
+          ownerId: user.uid,
+          trainingId,
+          employeeName: employeeName.slice(0, 120),
+          completedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `trainingCompletions/${id}`);
+      }
+    }
+  }
+
+  async function handleAddMandatoryTask(
+    task: Omit<MandatoryTask, 'id' | 'ownerId' | 'completed' | 'completedBy'>
+  ) {
+    const id = makeId('task');
+    const ownerId = user?.uid || 'preview-owner';
+    setMandatoryTasks((prev) => [{ ...task, id, ownerId, completed: false }, ...prev]);
+
+    if (isLiveCloud && isAdmin) {
+      try {
+        await setDoc(doc(db, 'mandatoryTasks', id), {
+          ownerId,
+          title: task.title.slice(0, 180),
+          category: task.category,
+          description: task.description.slice(0, 600),
+          dueDate: task.dueDate.slice(0, 30),
+          completed: false,
+          completedBy: '',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `mandatoryTasks/${id}`);
+      }
+    }
+  }
+
+  async function handleToggleMandatoryTask(id: string, completed: boolean) {
+    setMandatoryTasks((prev) =>
+      prev.map((t) =>
+        t.id === id ? { ...t, completed, completedBy: completed ? displayName : undefined } : t
+      )
+    );
+    if (isLiveCloud) {
+      try {
+        await updateDoc(doc(db, 'mandatoryTasks', id), {
+          completed,
+          completedBy: completed ? displayName.slice(0, 120) : '',
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // Ignore updates to starter local seed IDs
+      }
+    }
+  }
+
+  async function handleHireCandidate(cand: CandidateRecord) {
+    await handleUpdateCandidate(cand.id, {
+      humanDecision: 'offer_extended',
+      humanDecisionNote: `Accepted & moved to employee onboarding with assigned training tasks.`,
+    });
+    await handleAddEmployee({
+      fullName: cand.fullName,
+      roleTitle: cand.targetJobTitle,
+      department: jobs.find((j) => j.id === cand.targetJobId)?.department || 'Engineering',
+      managerName: 'Martin Halvorsen',
+      teamName: 'New Hire Cohort',
+      buddyName: 'Ananya Rao',
+      day30Progress: 10,
+      status: 'onboarding',
+      startDate: new Date().toISOString().slice(0, 10),
+      personalEmailVerified: false,
+      projects: ['Onboarding & Mandatory Compliance Training'],
+      prevEmployerStatus: 'pending',
+      avatarUrl: cand.avatarUrl,
+    });
+    await handleLogFeedback(
+      'human_decision',
+      `${cand.fullName} converted to Employee onboarding with mandatory firm trainings assigned.`
+    );
+  }
+
   if (!authReady) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F7F8FA] text-sm text-[#667085]">
-        Loading Korsa workspace…
+      <div className="min-h-screen flex items-center justify-center bg-[#F4F3EF] text-sm text-[#68707C]">
+        Loading humiOS workspace…
       </div>
+    );
+  }
+
+  if (assessmentParam) {
+    const matchedAssessment =
+      assessments.find((a) => a.id === assessmentParam) ?? remoteAssessment ?? null;
+    return (
+      <StandaloneAssessmentPage
+        assessment={matchedAssessment}
+        assessmentId={assessmentParam}
+        onSubmit={handleSubmitAssessment}
+        onBackToApp={() => {
+          setAssessmentParam('');
+          setRemoteAssessment(null);
+          try {
+            window.history.replaceState({}, '', window.location.pathname);
+          } catch {
+            // Ignore history API restrictions in sandboxed frames
+          }
+        }}
+      />
     );
   }
 
@@ -620,59 +1371,73 @@ function KorsaApp() {
     );
   }
 
+  const visibleNavGroups = PERSONA_NAV_GROUPS[persona] ?? PERSONA_NAV_GROUPS.hr;
+
   const currentNavLabel =
-    NAV_GROUPS.flatMap((g) => g.items).find((i) => i.id === section)?.label ?? 'Overview';
+    visibleNavGroups.flatMap((g) => g.items).find((i) => i.id === section)?.label ?? 'humiOS';
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA] flex">
+    <div className="min-h-screen bg-[#F4F3EF] flex">
       {/* Mobile backdrop */}
       {sidebarOpen ? (
         <div
-          className="fixed inset-0 z-30 bg-black/30 lg:hidden"
+          className="fixed inset-0 z-30 bg-[#0C0E12]/50 backdrop-blur-[2px] lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       ) : null}
 
-      {/* Sidebar */}
+      {/* Obsidian Carbon Rail */}
       <aside
-        className={`fixed lg:sticky top-0 left-0 z-40 h-screen w-[256px] shrink-0 bg-white border-r border-[#E4E7EC] flex flex-col transition-transform duration-200 ${
+        className={`fixed lg:sticky top-0 left-0 z-40 h-screen w-[252px] shrink-0 bg-[#0C0E12] text-white border-r border-[#1F242D] flex flex-col transition-transform duration-200 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        <div className="h-14 px-5 border-b border-[#E4E7EC] flex items-center justify-between shrink-0">
-          <span className="font-display text-lg font-bold tracking-tight text-[#111827] whitespace-nowrap">
-            Korsa
-          </span>
+        <div className="h-14 px-5 border-b border-[#1F242D] flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2.5">
+            <HumiOSMark inverted />
+            <span className="font-display text-[19px] font-medium tracking-tight text-white whitespace-nowrap">
+              humiOS
+            </span>
+          </div>
           <button
             type="button"
             aria-label="Close navigation"
             onClick={() => setSidebarOpen(false)}
-            className="lg:hidden text-[#667085] hover:text-[#111827] cursor-pointer"
+            className="lg:hidden text-white/60 hover:text-white cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-3 border-b border-[#E4E7EC]">
-          <div className="text-[11px] font-medium text-[#667085] px-2 mb-1.5">Active persona</div>
-          <select
-            aria-label="Switch persona"
-            value={persona}
-            onChange={(e) => handleSelectPersona(e.target.value as Persona)}
-            className="w-full px-2.5 py-1.5 text-xs font-medium text-[#111827] bg-[#F7F8FA] border border-[#E4E7EC] rounded-md cursor-pointer"
-          >
-            {PERSONA_OPTIONS.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!isRestrictedUser ? (
+          <div className="px-3.5 py-3.5 border-b border-[#1F242D]">
+            <div className="text-[11px] font-medium text-white/45 px-1.5 mb-1.5">Active persona</div>
+            <select
+              aria-label="Switch persona"
+              value={persona}
+              onChange={(e) => handleSelectPersona(e.target.value as Persona)}
+              className="w-full px-2.5 py-2 text-xs font-medium text-white bg-[#151921] border border-[#262C36] rounded-md cursor-pointer focus:outline-none focus:border-white/40"
+            >
+              {PERSONA_OPTIONS.map((p) => (
+                <option key={p.id} value={p.id} className="bg-[#0C0E12] text-white">
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div className="px-4 py-3.5 border-b border-[#1F242D]">
+            <div className="text-[11px] font-medium text-white/45">Role access</div>
+            <div className="text-xs font-medium text-white mt-0.5">
+              {isJoinedMember ? 'Employee' : 'Candidate'}
+            </div>
+          </div>
+        )}
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-          {NAV_GROUPS.map((group) => (
+        <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-6">
+          {visibleNavGroups.map((group) => (
             <div key={group.heading}>
-              <div className="px-2.5 mb-1.5 text-[11px] font-medium text-[#667085]">
+              <div className="px-2.5 mb-2 text-[11px] font-medium text-white/40">
                 {group.heading}
               </div>
               <div className="space-y-0.5">
@@ -687,13 +1452,13 @@ function KorsaApp() {
                         setSection(item.id);
                         setSidebarOpen(false);
                       }}
-                      className={`w-full flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`w-full flex items-center gap-2.5 px-2.5 py-2 text-[13px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         active
-                          ? 'bg-[#F0F5FA] text-[#0F4C81]'
-                          : 'text-[#475467] hover:bg-[#F7F8FA] hover:text-[#111827]'
+                          ? 'bg-white/[0.11] text-white'
+                          : 'text-white/60 hover:bg-white/[0.05] hover:text-white/95'
                       }`}
                     >
-                      <Icon className="w-4 h-4 shrink-0" />
+                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-white/50'}`} />
                       <span className="truncate">{item.label}</span>
                     </button>
                   );
@@ -703,12 +1468,12 @@ function KorsaApp() {
           ))}
         </nav>
 
-        <div className="p-3 border-t border-[#E4E7EC] flex items-center justify-between gap-2 shrink-0">
+        <div className="px-3.5 py-3.5 border-t border-[#1F242D] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <AvatarImg src={displayAvatar} name={displayName} sizeClass="w-8 h-8" />
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-[#111827] truncate">{displayName}</div>
-              <div className="text-[11px] text-[#667085] truncate">
+              <div className="text-xs font-medium text-white truncate">{displayName}</div>
+              <div className="text-[11px] text-white/45 truncate">
                 {user ? (isAdmin ? 'Admin · Cloud' : 'Member · Cloud') : 'Interactive mode'}
               </div>
             </div>
@@ -717,7 +1482,7 @@ function KorsaApp() {
             type="button"
             aria-label="Sign out"
             onClick={handleSignOut}
-            className="p-1.5 text-[#667085] hover:text-[#111827] rounded-md cursor-pointer shrink-0"
+            className="p-1.5 text-white/50 hover:text-white rounded-md cursor-pointer shrink-0 transition-colors"
           >
             <LogOut className="w-4 h-4" />
           </button>
@@ -726,19 +1491,19 @@ function KorsaApp() {
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-20 h-14 bg-white border-b border-[#E4E7EC] px-4 sm:px-8 flex items-center justify-between gap-8 shrink-0">
+        <header className="sticky top-0 z-20 h-14 bg-[#F4F3EF]/85 backdrop-blur-md border-b border-[#E2DFD7] px-5 sm:px-8 flex items-center justify-between gap-8 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               aria-label="Open navigation"
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-1.5 text-[#475467] hover:text-[#111827] cursor-pointer"
+              className="lg:hidden p-1.5 text-[#434B56] hover:text-[#0C0E12] cursor-pointer"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="flex items-center gap-2 text-xs text-[#667085] whitespace-nowrap truncate">
-              <span className="font-medium text-[#111827]">Korsa</span>
-              <span>/</span>
+            <div className="flex items-center gap-2 text-xs text-[#68707C] whitespace-nowrap truncate">
+              <span className="font-semibold text-[#0C0E12]">humiOS</span>
+              <span className="text-[#B8B4A8]">/</span>
               <span className="truncate">{currentNavLabel}</span>
             </div>
           </div>
@@ -748,15 +1513,31 @@ function KorsaApp() {
               <button
                 type="button"
                 onClick={handleGoogleSignIn}
-                className="px-3.5 py-1.5 text-xs font-medium text-white bg-[#0F4C81] rounded-md hover:bg-[#0B3A63] whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-4 py-1.5 text-xs font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Sign in with Google
+                Sign in
+              </button>
+            ) : persona === 'candidate' ? (
+              <button
+                type="button"
+                onClick={() => setSection('candidate_portal')}
+                className="px-4 py-1.5 text-xs font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Apply for a role
+              </button>
+            ) : persona === 'employee' ? (
+              <button
+                type="button"
+                onClick={() => setSection('trainings')}
+                className="px-4 py-1.5 text-xs font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                My trainings
               </button>
             ) : (
               <button
                 type="button"
-                onClick={() => setSection('ai_assistant')}
-                className="px-3.5 py-1.5 text-xs font-medium text-white bg-[#0F4C81] rounded-md hover:bg-[#0B3A63] whitespace-nowrap shrink-0 cursor-pointer"
+                onClick={() => handleSelectPersona('ai_agents')}
+                className="px-4 py-1.5 text-xs font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Ask Recruiter AI
               </button>
@@ -764,7 +1545,7 @@ function KorsaApp() {
           </div>
         </header>
 
-        <main className="flex-1 p-5 sm:p-8 max-w-[1360px] w-full mx-auto">
+        <main className="flex-1 px-5 py-7 sm:px-9 sm:py-9 max-w-[1380px] w-full mx-auto">
           {section === 'overview' ? (
             <OverviewView
               persona={persona}
@@ -783,6 +1564,11 @@ function KorsaApp() {
             <JobsView
               jobs={jobs}
               staleThreshold={orgSettings.staleJobDaysThreshold}
+              readOnly={isRestrictedUser || persona === 'candidate'}
+              onApplyToJob={(job) => {
+                setSelectedRoleHint(job.title);
+                setSection('candidate_portal');
+              }}
               onAddJob={handleAddJob}
               onUpdateJobStatus={handleUpdateJobStatus}
               onDeleteJob={handleDeleteJob}
@@ -797,6 +1583,7 @@ function KorsaApp() {
               onUpdateCandidate={handleUpdateCandidate}
               onAddResumeAndCandidate={handleAddResumeAndCandidate}
               onSendAssessmentLink={handleCreateAssessment}
+              onHireCandidate={handleHireCandidate}
               onLogFeedback={handleLogFeedback}
             />
           ) : null}
@@ -820,9 +1607,13 @@ function KorsaApp() {
           ) : null}
           {section === 'candidate_portal' ? (
             <CandidatePortalView
+              key={selectedRoleHint || 'default'}
               jobs={jobs}
               orgSettings={orgSettings}
-              onSubmitApplication={handleAddCandidate}
+              selectedRoleHint={selectedRoleHint}
+              onSubmitApplication={async (cand) => {
+                await handleAddCandidate(cand);
+              }}
               onSaveVerificationCommitment={handleSaveVerificationCommitment}
             />
           ) : null}
@@ -831,6 +1622,20 @@ function KorsaApp() {
               employees={employees}
               onAddEmployee={handleAddEmployee}
               onUpdateEmployee={handleUpdateEmployee}
+            />
+          ) : null}
+          {section === 'trainings' ? (
+            <LearningView
+              trainings={trainings}
+              completions={completions}
+              tasks={mandatoryTasks}
+              currentUserName={displayName}
+              canManage={persona === 'hr' && (!user || isAdmin)}
+              onAddTraining={handleAddTraining}
+              onDeleteTraining={handleDeleteTraining}
+              onCompleteTraining={handleCompleteTraining}
+              onAddTask={handleAddMandatoryTask}
+              onToggleTask={handleToggleMandatoryTask}
             />
           ) : null}
           {section === 'attendance' ? (
@@ -897,7 +1702,7 @@ function KorsaApp() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <KorsaApp />
+      <HumiOSApp />
     </ErrorBoundary>
   );
 }

@@ -167,17 +167,17 @@ export function RecruiterAssistantView({
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-[#E4E7EC] pb-5">
-        <p className="text-xs text-[#667085] mb-1">
-          Speak, write, or chat · Server-side Gemini Interactions API
+      <div className="border-b border-[#E2DFD7] pb-5">
+        <p className="text-xs text-[#68707C] mb-1">
+          Speak, write, or chat · Local Ollama endpoint (/api/ai/recruiter-chat)
         </p>
-        <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111827]">
+        <h1 className="font-display text-[32px] font-medium tracking-tight text-[#0C0E12]">
           Recruiter AI assistant
         </h1>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-8 bg-white border border-[#E4E7EC] rounded-lg flex flex-col h-[540px]">
+        <div className="lg:col-span-8 bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] flex flex-col h-[540px]">
           <div className="flex-1 overflow-y-auto p-5 space-y-4">
             {messages.map((msg, idx) => (
               <div
@@ -187,8 +187,8 @@ export function RecruiterAssistantView({
                 <div
                   className={`max-w-[85%] rounded-lg px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
                     msg.role === 'user'
-                      ? 'bg-[#0F4C81] text-white'
-                      : 'bg-[#F7F8FA] text-[#111827] border border-[#E4E7EC]'
+                      ? 'bg-[#0C0E12] text-white'
+                      : 'bg-[#F4F3EF] text-[#0C0E12] border border-[#E2DFD7]'
                   }`}
                 >
                   {msg.text}
@@ -197,7 +197,7 @@ export function RecruiterAssistantView({
                   <button
                     type="button"
                     onClick={() => speakText(msg.text)}
-                    className="mt-1 inline-flex items-center gap-1 text-[11px] text-[#667085] hover:text-[#111827] cursor-pointer"
+                    className="mt-1 inline-flex items-center gap-1 text-[11px] text-[#68707C] hover:text-[#0C0E12] cursor-pointer"
                   >
                     <Volume2 className="w-3 h-3" />
                     Read aloud
@@ -207,8 +207,8 @@ export function RecruiterAssistantView({
             ))}
           </div>
 
-          <div className="border-t border-[#E4E7EC] p-4 space-y-2">
-            {voiceNote ? <p className="text-xs text-[#0F4C81]">{voiceNote}</p> : null}
+          <div className="border-t border-[#E2DFD7] p-4 space-y-2">
+            {voiceNote ? <p className="text-xs text-[#0C0E12]">{voiceNote}</p> : null}
             <div className="flex flex-wrap gap-2 pb-1">
               {[
                 'Who are the top 2 verified candidates for Staff Platform Engineer?',
@@ -219,7 +219,7 @@ export function RecruiterAssistantView({
                   key={prompt}
                   type="button"
                   onClick={() => void sendMessage(prompt)}
-                  className="text-[11px] text-[#475467] px-2.5 py-1 border border-[#E4E7EC] rounded-md hover:bg-[#F7F8FA] cursor-pointer"
+                  className="text-[11px] text-[#434B56] px-2.5 py-1 border border-[#E2DFD7] rounded-md hover:bg-[#F4F3EF] cursor-pointer"
                 >
                   {prompt}
                 </button>
@@ -238,8 +238,8 @@ export function RecruiterAssistantView({
                 aria-label="Toggle voice input"
                 className={`p-2.5 rounded-md border transition-colors cursor-pointer shrink-0 ${
                   listening
-                    ? 'bg-[#B91C1C] text-white border-[#B91C1C]'
-                    : 'bg-white text-[#475467] border-[#E4E7EC] hover:bg-[#F7F8FA]'
+                    ? 'bg-[#9E2A2B] text-white border-[#9E2A2B]'
+                    : 'bg-white text-[#434B56] border-[#E2DFD7] hover:bg-[#F4F3EF]'
                 }`}
               >
                 {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
@@ -248,12 +248,12 @@ export function RecruiterAssistantView({
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Ask about candidates, rankings, skills, or employees..."
-                className="flex-1 min-w-0 px-3.5 py-2 text-sm border border-[#E4E7EC] rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20"
+                className="flex-1 min-w-0 px-3.5 py-2 text-sm border border-[#E2DFD7] rounded-md focus:outline-none focus:ring-2 focus:ring-[#0C0E12]/20"
               />
               <button
                 type="submit"
                 disabled={sending}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#0F4C81] rounded-md hover:bg-[#0B3A63] disabled:opacity-60 cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] disabled:opacity-60 cursor-pointer shrink-0"
               >
                 <Send className="w-4 h-4" />
                 {sending ? 'Thinking...' : 'Send'}
@@ -263,9 +263,9 @@ export function RecruiterAssistantView({
         </div>
 
         <div className="lg:col-span-4 space-y-5">
-          <form onSubmit={submitRecruiterFeedback} className="bg-white border border-[#E4E7EC] rounded-lg p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-[#111827]">Log recruiter feedback</h2>
-            <p className="text-xs text-[#667085]">
+          <form onSubmit={submitRecruiterFeedback} className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-[#0C0E12]">Log recruiter feedback</h2>
+            <p className="text-xs text-[#68707C]">
               Guide ranking criteria and preserve human feedback across hiring cycles.
             </p>
             <textarea
@@ -273,23 +273,23 @@ export function RecruiterAssistantView({
               onChange={(e) => setFeedbackInput(e.target.value)}
               rows={3}
               placeholder="e.g. Prioritize hands-on Postgres scaling over title seniority for Platform roles."
-              className="w-full px-3 py-2 text-xs border border-[#E4E7EC] rounded-md"
+              className="w-full px-3 py-2 text-xs border border-[#E2DFD7] rounded-md"
             />
             <button
               type="submit"
-              className="w-full px-3 py-2 text-xs font-medium text-white bg-[#0F4C81] rounded-md hover:bg-[#0B3A63] cursor-pointer"
+              className="w-full px-3 py-2 text-xs font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] cursor-pointer"
             >
               Save feedback
             </button>
           </form>
 
-          <div className="bg-white border border-[#E4E7EC] rounded-lg p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-[#111827]">Audit &amp; feedback trail</h2>
+          <div className="bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-[#0C0E12]">Audit &amp; feedback trail</h2>
             <div className="space-y-3 max-h-64 overflow-y-auto">
               {feedback.map((item) => (
-                <div key={item.id} className="text-xs border-b border-[#E4E7EC] last:border-0 pb-2.5 last:pb-0">
-                  <div className="text-[#111827] leading-relaxed">{item.message}</div>
-                  <div className="mt-1 text-[#667085]">
+                <div key={item.id} className="text-xs border-b border-[#E2DFD7] last:border-0 pb-2.5 last:pb-0">
+                  <div className="text-[#0C0E12] leading-relaxed">{item.message}</div>
+                  <div className="mt-1 text-[#68707C]">
                     {item.actorName} · {item.category.replace(/_/g, ' ')}
                   </div>
                 </div>

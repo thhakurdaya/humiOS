@@ -1,5 +1,5 @@
 {
-  "name": "Korsa — Open-Source Talent & ERM Suite",
+  "name": "humiOS — Open-Source Talent & ERM Suite",
   "description": "Self-hostable talent acquisition, AI hiring assistant, zero-knowledge candidate verification, employee lifecycle, payroll connectors, appraisals, and optional blockchain document ledger built for organizations of any size.",
   "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

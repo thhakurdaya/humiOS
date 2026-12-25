@@ -32,16 +32,16 @@ export class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-[#F7F8FA] p-6">
-          <div className="max-w-md w-full bg-white border border-[#E4E7EC] rounded-lg p-6">
-            <h2 className="text-lg font-semibold text-[#111827]">Something went wrong</h2>
-            <p className="mt-2 text-sm text-[#475467] leading-relaxed">
+        <div className="min-h-screen flex items-center justify-center bg-[#F4F3EF] p-6">
+          <div className="max-w-md w-full bg-white border border-[#E2DFD7] rounded-lg shadow-[0_1px_2px_rgba(12,14,18,0.03)] p-6">
+            <h2 className="text-lg font-semibold text-[#0C0E12]">Something went wrong</h2>
+            <p className="mt-2 text-sm text-[#434B56] leading-relaxed">
               {this.state.message || 'An unexpected error interrupted this view.'}
             </p>
             <button
               type="button"
               onClick={() => this.setState({ hasError: false, message: '' })}
-              className="mt-5 px-4 py-2 text-sm font-medium text-white bg-[#0F4C81] rounded-md hover:bg-[#0B3A63] transition-colors"
+              className="mt-5 px-4 py-2 text-sm font-medium text-white bg-[#0C0E12] rounded-md hover:bg-[#222730] transition-colors"
             >
               Try again
             </button>
